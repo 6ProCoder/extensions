@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Roblox Lite Site",
-  "version": "12.0",
-  "description": "Γρήγορο Roblox dashboard: live κατάσταση παιχνιδιού, φίλοι online, ιστορικό Continue, Direct Join, Server Hop και υπενθυμίσεις χρόνου παιχνιδιού.",
+  "version": "16.9",
+  "description": "Γρήγορο Roblox dashboard: live κατάσταση παιχνιδιού, φίλοι online, ιστορικό Continue, Direct Join, Server Hop, Avatar, Προφίλ και υπενθυμίσεις χρόνου παιχνιδιού.",
   "permissions": [
     "storage",
     "declarativeNetRequest",

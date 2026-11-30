@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Roblock Lite Site",
-  "version": "12.0",
+  "version": "16.9",
   "description": "A fast, lightweight Roblox dashboard: live game status, online friends, Continue history, Direct Join, Server Hop and playtime reminders.",
   "permissions": [
     "storage",
