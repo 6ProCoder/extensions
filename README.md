@@ -14,14 +14,27 @@ Here is a preview of how the **Roblock Lite Site** (English Version) looks in ac
 ## 📸 Screenshots (English Preview)
 Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
 
-<p align="center">
-  <img src="screenshots/2001.html.png" width="700" alt="Preview 1"><br><br>
-  <img src="screenshots/2002.html.png" width="700" alt="Preview 2"><br><br>
-  <img src="screenshots/2003.html.png" width="700" alt="Preview 3"><br><br>
-  <img src="screenshots/2004.html.png" width="700" alt="Preview 4"><br><br>
-  <img src="screenshots/2005.html.png" width="700" alt="Preview 5"><br><br>
-  <img src="screenshots/2006.html.png" width="700" alt="Preview 6">
-</p>
+## 📸 Screenshots (English Preview)
+Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
+
+<table>
+  <tr>
+    <td colspan="2" align="center">
+      <img src="screenshots/2001.html.png" width="100%" alt="Main Dashboard">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top" width="50%">
+      <img src="screenshots/2002.html.png" width="100%" alt="Preview 2"><br><br>
+      <img src="screenshots/2004.html.png" width="100%" alt="Preview 4"><br><br>
+      <img src="screenshots/2006.html.png" width="100%" alt="Preview 6">
+    </td>
+    <td valign="top" width="50%">
+      <img src="screenshots/2003.html.png" width="100%" alt="Preview 3"><br><br>
+      <img src="screenshots/2005.html.png" width="100%" alt="Preview 5">
+    </td>
+  </tr>
+</table>
 
 ## 🚀 How to Install
 1. Download the folder of the extension version you want (or download the repository as a ZIP and extract it).
