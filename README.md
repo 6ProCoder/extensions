@@ -8,6 +8,15 @@ A fast, lightweight Roblox dashboard with live game status, online friends, Cont
 * **English Version** (`Roblock Lite Site` folder): For international users.
 * **Greek Version** (`Roblox Lite Site` folder): Translated and tailored for Greek users (Ελληνική έκδοση).
 
+## 📸 Screenshots (English Preview)
+Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
+
+| | |
+| :---: | :---: |
+| ![Preview 1](screenshots/2001.html.png) | ![Preview 2](screenshots/2002.html.png) |
+| ![Preview 3](screenshots/2003.html.png) | ![Preview 4](screenshots/2004.html.png) |
+| ![Preview 5](screenshots/2005.html.png) | ![Preview 6](screenshots/2006.html.png) |
+
 ## 🚀 How to Install
 1. Download the folder of the extension version you want (or download the repository as a ZIP and extract it).
 2. Open your browser (Chrome, Edge, Brave, etc.) and go to `chrome://extensions/`.
