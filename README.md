@@ -11,13 +11,16 @@ A fast, lightweight Roblox dashboard with live game status, online friends, Cont
 ## 📸 Screenshots (English Preview)
 Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
 
+## 📸 Screenshots (English Preview)
+Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
+
 <p align="center">
-  <img src="screenshots/2001.html.png" width="15%">
-  <img src="screenshots/2002.html.png" width="15%">
-  <img src="screenshots/2003.html.png" width="15%">
-  <img src="screenshots/2004.html.png" width="15%">
-  <img src="screenshots/2005.html.png" width="15%">
-  <img src="screenshots/2006.html.png" width="15%">
+  <img src="screenshots/2001.html.png" width="700" alt="Preview 1"><br><br>
+  <img src="screenshots/2002.html.png" width="700" alt="Preview 2"><br><br>
+  <img src="screenshots/2003.html.png" width="700" alt="Preview 3"><br><br>
+  <img src="screenshots/2004.html.png" width="700" alt="Preview 4"><br><br>
+  <img src="screenshots/2005.html.png" width="700" alt="Preview 5"><br><br>
+  <img src="screenshots/2006.html.png" width="700" alt="Preview 6">
 </p>
 
 ## 🚀 How to Install
