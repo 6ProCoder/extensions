@@ -9,22 +9,25 @@ A fast, lightweight Roblox dashboard with live game status, online friends, Cont
 * **Greek Version** (`Roblox Lite Site` folder): Translated and tailored for Greek users (Ελληνική έκδοση).
 
 ## 📸 Screenshots (English Preview)
-Here is a preview of how the **Roblock Lite Site** (English Version) looks in action:
 
-<table>
-  <tr>
-    <td align="center"><img src="screenshots/2001.html.png" width="400" alt="Preview 1"></td>
-    <td align="center"><img src="screenshots/2002.html.png" width="400" alt="Preview 2"></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/2003.html.png" width="400" alt="Preview 3"></td>
-    <td align="center"><img src="screenshots/2004.html.png" width="400" alt="Preview 4"></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="screenshots/2005.html.png" width="400" alt="Preview 5"></td>
-    <td align="center"><img src="screenshots/2006.html.png" width="400" alt="Preview 6"></td>
-  </tr>
-</table>
+<details open>
+  <summary><b>Click to view / hide screenshots of Roblock Lite Site</b></summary>
+  <br>
+  <table>
+    <tr>
+      <td align="center"><img src="screenshots/2001.html.png" width="400" alt="Preview 1"></td>
+      <td align="center"><img src="screenshots/2002.html.png" width="400" alt="Preview 2"></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="screenshots/2003.html.png" width="400" alt="Preview 3"></td>
+      <td align="center"><img src="screenshots/2004.html.png" width="400" alt="Preview 4"></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="screenshots/2005.html.png" width="400" alt="Preview 5"></td>
+      <td align="center"><img src="screenshots/2006.html.png" width="400" alt="Preview 6"></td>
+    </tr>
+  </table>
+</details>
 
 ## 🚀 How to Install
 1. Download the folder of the extension version you want (or download the repository as a ZIP and extract it).
