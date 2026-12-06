@@ -4,7 +4,7 @@ Here I will upload various browser extensions for PC.
 ## 📂 Categories (Branches)
 The extensions are organized into separate **branches** by category so everything stays clean:
 * **`Roblox`** – Extensions and tools for Roblox.
-* **`Break Timer`** – Perfect for adults who get dizzy from staring at screens too long, and for kids who have no limits and need to be forced to take a break.
+* **`Break Timer`** – Great for adults getting screen-dizzy and kids who need strict break limits.
 * *(More categories coming soon!)*
 
 **How to switch categories:**
