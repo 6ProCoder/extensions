@@ -31,6 +31,15 @@ Here is a preview of how the extension and its UI look in action:
 
 ---
 
+## ⚠️ IMPORTANT: Default Password
+The default password for both the extension and the watchdog is **`12321`**. 
+
+However, for security reasons, it is highly recommended to change it:
+1. Run the `SETUP.bat` file inside the extension folder to set your own custom password.
+2. After you change it, you can (and should) **delete the `SETUP.bat` file** so no one else can change your password and lock you out.
+
+---
+
 ## ✨ Features
 
 * **Strict Blackout:** When break time starts, all web pages are covered with a dark overlay.
@@ -50,7 +59,7 @@ Here is a preview of how the extension and its UI look in action:
 3. Go to `chrome://extensions/` (or `opera://extensions/`).
 4. Enable **Developer Mode** (top right corner).
 5. Click **Load unpacked** and select either the `Break-Timer-English` or `Break-Timer-Greek` folder.
-6. **Set your password:** Open the `setup.bat` file inside the extension folder, type your new password, and press Enter. *(This updates both the extension and the watchdog).*
+6. **Set your password:** Open the `SETUP.bat` file inside the extension folder, type your new password, and press Enter. *(This updates both the extension and the watchdog).*
 
 ### 2. The Watchdog (Optional but Recommended)
 The `watchdog.exe` ensures you can't bypass the timer by messing with the browser.
@@ -72,11 +81,6 @@ The `watchdog.exe` ensures you can't bypass the timer by messing with the browse
 This project was created and developed with the assistance of modern AI tools:
 * **Logic & Python Watchdog:** Co-developed with the help of **DeepSeek AI**.
 * **Extension UI & HTML/JS Refactoring:** Co-developed with the help of **Gemini AI**.
-
----
-
-## ⚠️ Important Notice
-Please note that the `password.hash` file has been removed from this repository for security reasons. When you install the extension, you **must** run `setup.bat` to generate your own secure password hash. 
 
 ---
 *Created by [6ProCoder](https://github.com/6ProCoder)*
