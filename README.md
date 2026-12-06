@@ -1,6 +1,7 @@
 # 🧠 Break Timer Strict Loop (Extensions)
 
 <p align="center">
+  <img src="screenshots/screenshots%20(Greek)/logo.png" alt="Break Timer Logo" width="200"/>
   <img src="screenshots/screenshots%20(English)/logo.png" alt="Break Timer Logo" width="400"/>
   <img src="screenshots/screenshots%20(Greek)/logo.png" alt="Break Timer Logo" width="200"/>
 </p>
