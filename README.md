@@ -35,8 +35,15 @@ Here is a preview of how the extension and its UI look in action:
 The default password for both the extension and the watchdog is **`12321`**. 
 
 However, for security reasons, it is highly recommended to change it:
-1. Run the `SETUP.bat` file inside the extension folder to set your own custom password.
-2. After you change it, you can (and should) **delete the `SETUP.bat` file** so no one else can change your password and lock you out.
+1. Run the `setup.bat` file inside the extension folder to set your own custom password.
+2. After you change it, you can (and should) **delete the `setup.bat` file** so no one else can change your password and lock you out.
+
+---
+
+## 🔓 Open Source & Transparency (`watchdog.pyw`)
+This project is **100% open source**. Inside the `watchdog_exe` folder, you will find both `watchdog.exe` and its exact Python source code, **`watchdog.pyw`**, so you can inspect the code yourself and verify that it is completely safe.
+
+* **Note:** Because `watchdog.exe` is already compiled from `watchdog.pyw`, you do not need both files to run the program. Once you have reviewed the source code, feel free to **delete `watchdog.pyw`** if you want to keep your folder clean.
 
 ---
 
@@ -59,13 +66,24 @@ However, for security reasons, it is highly recommended to change it:
 3. Go to `chrome://extensions/` (or `opera://extensions/`).
 4. Enable **Developer Mode** (top right corner).
 5. Click **Load unpacked** and select either the `Break-Timer-English` or `Break-Timer-Greek` folder.
-6. **Set your password:** Open the `SETUP.bat` file inside the extension folder, type your new password, and press Enter. *(This updates both the extension and the watchdog).*
+6. **Set your password:** Open the `setup.bat` file inside the extension folder, type your new password, and press Enter. *(This updates both the extension and the watchdog).*
 
 ### 2. The Watchdog (Optional but Recommended)
 The `watchdog.exe` ensures you can't bypass the timer by messing with the browser.
 1. Navigate to the `watchdog_exe` folder.
-2. Run `watchdog.exe`.
+2. Run `watchdog.exe` *(you can optionally delete `watchdog.pyw` since it's just the source code)*.
 3. The watchdog runs silently in the background. You can press **`Ctrl + Alt + Shift + Q`** to open its control panel (you will need the password you set earlier).
+
+---
+
+## 🚀 How to make the Watchdog start automatically with Windows
+To ensure you never forget to open the watchdog, you can make it start automatically every time you turn on your PC.
+
+1. Right-click on **`watchdog.exe`** and select **"Create shortcut"** (or "Send to -> Desktop (create shortcut)").
+2. Press **`Win + R`** on your keyboard to open the Run dialog.
+3. Type **`shell:startup`** and press **Enter**. This will open the Windows Startup folder.
+4. **Move or copy the shortcut** of `watchdog.exe` into this folder.
+5. Done! Now, the watchdog will start silently in the background every time you log into Windows.
 
 ---
 
