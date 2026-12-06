@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="UTF-8">
+  <title>Break Timer Status</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+    }
+    h1 {
+      text-align: center;
+      color: #2ecc71;
+      margin-top: 0;
+    }
+    .timer-container {
+      text-align: center;
+      background: #16213e;
+      padding: 30px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+    #timer {
+      font-size: 5rem;
+      font-weight: bold;
+      color: #2ecc71;
+      margin: 10px 0;
+    }
+    #state {
+      font-size: 1.5rem;
+      margin-top: 10px;
+    }
+    #total {
+      font-size: 1.1rem;
+      margin-top: 20px;
+      color: #888;
+    }
+    .weekly {
+      background: #16213e;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    }
+    .weekly h2 {
+      color: #f1c40f;
+      margin-top: 0;
+    }
+    .day-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #2c3e50;
+    }
+    .day-row:last-child {
+      border-bottom: none;
+    }
+    .day-row.today {
+      color: #2ecc71;
+      font-weight: bold;
+    }
+    .week-total {
+      margin-top: 15px;
+      padding-top: 15px;
+      border-top: 2px solid #2c3e50;
+      font-weight: bold;
+      font-size: 1.1rem;
+      color: #e74c3c;
+    }
+    .week-info {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 10px;
+    }
+    .reset-btn {
+      background: #e74c3c;
+      color: white;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+      margin-top: 10px;
+    }
+    .reset-btn:hover {
+      background: #c0392b;
+    }
+    .empty {
+      color: #666;
+      font-style: italic;
+      text-align: center;
+      padding: 20px;
+    }
+  </style>
+</head>
+<body>
+  <h1>⏱️ Break Timer Status</h1>
+
+  <div class="timer-container">
+    <div id="state">⏳ Χρόνος Εργασίας</div>
+    <div id="timer">00:00</div>
+    <div id="total">Συνολικός χρόνος: 0λ.</div>
+  </div>
+
+  <div class="weekly">
+    <h2>📊 Εβδομαδιαία Καταγραφή</h2>
+    <div class="week-info" id="weekInfo">Φόρτωση...</div>
+    <div id="weeklyDays"></div>
+    <div class="week-total" id="weekTotal"></div>
+    <button class="reset-btn" id="resetBtn">🔄 Καθαρισμός εβδομάδας</button>
+  </div>
+
+  <script src="status.js"></script>
+</body>
+</html>
