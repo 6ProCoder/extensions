@@ -1,7 +1,7 @@
 # 🧠 Break Timer Strict Loop (Extensions)
 
 <p align="center">
-  <img src="screenshots/logo.png" alt="Break Timer Logo" width="200"/>
+  <img src="screenshots/screenshots%20(English)/logo.png" alt="Break Timer Logo" width="200"/>
 </p>
 
 A powerful, strict break timer Chrome/Opera extension designed to protect your eyes and mental energy. It forces you to take breaks by blacking out your screen, but intelligently pauses if you are watching a video or listening to audio.
@@ -16,11 +16,17 @@ This repository contains **two separate versions** of the extension:
 
 Here is a preview of how the extension and its UI look in action:
 
+### 🇬🇧 English Version
 <p align="center">
-  <img src="screenshots/ui.png" alt="Extension UI" width="400"/>
+  <img src="screenshots/screenshots%20(English)/popup.html.png" alt="English Extension Popup" width="350"/>
+  <img src="screenshots/screenshots%20(English)/status.html.png" alt="English Extension Status" width="350"/>
 </p>
 
-*(Note: If the images don't load, make sure the filenames in the `screenshots` folder match the names above).*
+### 🇬🇷 Greek Version
+<p align="center">
+  <img src="screenshots/screenshots%20(Greek)/popup.html.png" alt="Greek Extension Popup" width="350"/>
+  <img src="screenshots/screenshots%20(Greek)/status.html.png" alt="Greek Extension Status" width="350"/>
+</p>
 
 ---
 
