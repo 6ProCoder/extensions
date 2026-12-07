@@ -72,7 +72,8 @@ This project is **100% open source**. Inside the `watchdog_exe` folder, you will
 The `watchdog.exe` ensures you can't bypass the timer by messing with the browser.
 1. Navigate to the `watchdog_exe` folder.
 2. Run `watchdog.exe` *(you can optionally delete `watchdog.pyw` since it's just the source code)*.
-3. The watchdog runs silently in the background. You can press **`Ctrl + Alt + Shift + Q`** to open its control panel (you will need the password you set earlier).
+3. The watchdog runs silently in the background. Press **`Ctrl + Alt + Shift + Q`** to open its control panel (you will need the password you set earlier).
+4. **Select your browser(s):** Go to the **Settings** inside the control panel and choose which browser(s) you want the watchdog to monitor.
 
 ---
 
