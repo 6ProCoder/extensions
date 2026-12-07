@@ -29,7 +29,7 @@
       box-shadow: 0 2px 5px rgba(0,0,0,0.05);
       text-align: center;
     }
-    
+
     #passwordSection input[type="password"] {
       width: 70%;
       padding: 6px;
@@ -91,8 +91,7 @@
       font-weight: 500;
     }
 
-    .input-group input[type="number"], 
-    .input-group input[type="text"] {
+    .input-group input[type="number"] {
       width: 70px;
       padding: 4px;
       border: 1px solid #ccc;
@@ -100,14 +99,85 @@
       text-align: center;
     }
 
-    .input-group input[type="text"] {
-      width: 140px;
-      text-align: left;
+    .message-group {
+      margin-bottom: 10px;
+    }
+
+    .message-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .message-header label {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .preset-buttons {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      padding: 3px 7px;
+      font-size: 0.72rem;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+      color: white;
+    }
+
+    #presetAdultsBtn {
+      background: #34495e;
+    }
+    #presetAdultsBtn:hover {
+      background: #2c3e50;
+    }
+
+    #presetKidsBtn {
+      background: #9b59b6;
+    }
+    #presetKidsBtn:hover {
+      background: #8e44ad;
+    }
+
+    #previewBlackoutBtn {
+      background: #e67e22;
+    }
+    #previewBlackoutBtn:hover {
+      background: #d35400;
+    }
+
+    #customMessageInput {
+      width: 100%;
+      min-width: 100%;
+      max-width: 100%;
+      min-height: 68px;
+      max-height: 300px;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      box-sizing: border-box;
+      resize: vertical;
+      overflow-y: auto;
     }
 
     .checkbox-group {
-      margin: 12px 0;
+      margin: 10px 0;
       font-size: 0.9rem;
+    }
+
+    .checkbox-group label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
     }
 
     /* Κουμπιά */
@@ -129,11 +199,11 @@
     #stopBtn { background: #e74c3c; color: white; width: 48%; }
     #stopBtn:hover { background: #c0392b; }
 
-    #manualLockBtn { 
-      background: #7f8c8d; 
-      color: white; 
-      width: 100%; 
-      margin-top: 10px; 
+    #manualLockBtn {
+      background: #7f8c8d;
+      color: white;
+      width: 100%;
+      margin-top: 10px;
       padding: 6px;
       font-size: 0.85rem;
     }
@@ -159,12 +229,12 @@
 
   <!-- ⚙️ Κύρια Στοιχεία Ελέγχου (Main Controls) -->
   <div id="mainControls">
-    
+
     <!-- Οθόνη Χρονομέτρου -->
     <div class="display-container">
       <div id="statusDisplay">Σταματημένο</div>
       <div id="timerDisplay">00:00</div>
-      <div id="totalTimeDisplay">Συνολικός χρόνος: 0λ.</div>
+      <div id="totalTimeDisplay">Συνολικός χρόνος: 0λ</div>
     </div>
 
     <!-- Ρυθμίσεις Χρόνου & Μηνυμάτων -->
@@ -184,14 +254,37 @@
     </div>
 
     <div class="input-group">
-      <label for="customMessageInput">Μήνυμα:</label>
-      <input type="text" id="customMessageInput" placeholder="Προσαρμοσμένο μήνυμα...">
+      <label for="workBoostMinInput">Work Boost (λ):</label>
+      <input type="number" id="workBoostMinInput" value="5" min="1">
+    </div>
+
+    <div class="input-group">
+      <label for="workBoostLimitInput">Max Work Boosts:</label>
+      <input type="number" id="workBoostLimitInput" value="2" min="0">
+    </div>
+
+    <div class="message-group">
+      <div class="message-header">
+        <label for="customMessageInput">Μήνυμα:</label>
+        <div class="preset-buttons">
+          <button type="button" class="mini-btn" id="presetAdultsBtn" title="Μήνυμα για ενήλικες">Ενήλικες</button>
+          <button type="button" class="mini-btn" id="presetKidsBtn" title="Μήνυμα για παιδιά">Παιδιά</button>
+          <button type="button" class="mini-btn" id="previewBlackoutBtn" title="Προεπισκόπηση οθόνης">Προεπισκόπηση</button>
+        </div>
+      </div>
+      <textarea id="customMessageInput" placeholder="Προσαρμοσμένο μήνυμα..."></textarea>
     </div>
 
     <!-- Επιλογές (Checkboxes) -->
     <div class="checkbox-group">
       <label>
         <input type="checkbox" id="skipOnMediaCheck"> Παράκαμψη σε αναπαραγωγή Media
+      </label>
+    </div>
+
+    <div class="checkbox-group">
+      <label>
+        <input type="checkbox" id="enableSkipBtnCheck" checked> Ενεργοποίηση κουμπιού Παράκαμψης
       </label>
     </div>
 

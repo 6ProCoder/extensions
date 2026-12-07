@@ -1,0 +1,12 @@
+{
+  "browsers": {
+    "chrome.exe": false,
+    "msedge.exe": false,
+    "brave.exe": false,
+    "opera.exe": false,
+    "vivaldi.exe": false,
+    "chromium.exe": false,
+    "yandex.exe": false,
+    "iron.exe": false
+  }
+}

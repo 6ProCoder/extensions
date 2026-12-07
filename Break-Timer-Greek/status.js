@@ -11,11 +11,12 @@ function formatDate(dateStr) {
 }
 
 function formatDuration(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}ω ${m}λ`;
-  if (m > 0) return `${m}λ ${s}δ`;
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) return m > 0 ? `${h}ω ${m}λ` : `${h}ω`;
+  if (m > 0) return s > 0 ? `${m}λ ${s}δ` : `${m}λ`;
   return `${s}δ`;
 }
 
@@ -52,8 +53,7 @@ function updateStatus() {
         document.title = `🛑 ${timeStr} | Break Timer`;
       }
 
-      const totalMins = Math.floor((res.totalSeconds || 0) / 60);
-      totalEl.innerText = `Συνολικός χρόνος: ${totalMins}λ.`;
+      totalEl.innerText = `Συνολικός χρόνος: ${formatDuration(res.totalSeconds || 0)}`;
     }
   );
 }

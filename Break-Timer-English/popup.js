@@ -1,20 +1,26 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const initialWorkInput = document.getElementById("initialWorkTimeInput"); 
+  const initialWorkInput = document.getElementById("initialWorkTimeInput");
   const workInput = document.getElementById("workTimeInput");
   const breakInput = document.getElementById("breakTimeInput");
-  const customMessageInput = document.getElementById("customMessageInput"); 
+  const workBoostMinInput = document.getElementById("workBoostMinInput");
+  const workBoostLimitInput = document.getElementById("workBoostLimitInput");
+  const customMessageInput = document.getElementById("customMessageInput");
+  const presetAdultsBtn = document.getElementById("presetAdultsBtn");
+  const presetKidsBtn = document.getElementById("presetKidsBtn");
+  const previewBlackoutBtn = document.getElementById("previewBlackoutBtn");
   const timerDisplay = document.getElementById("timerDisplay");
   const statusDisplay = document.getElementById("statusDisplay");
-  const totalTimeDisplay = document.getElementById("totalTimeDisplay"); 
+  const totalTimeDisplay = document.getElementById("totalTimeDisplay");
   const startBtn = document.getElementById("startBtn");
   const stopBtn = document.getElementById("stopBtn");
-  
-  // Password & Media elements
+
+  // Password & Media / Skip elements
   const passwordSection = document.getElementById("passwordSection");
   const passwordInput = document.getElementById("adminPassword");
   const unlockBtn = document.getElementById("unlockBtn");
   const mainControls = document.getElementById("mainControls");
   const skipMediaCheck = document.getElementById("skipOnMediaCheck");
+  const enableSkipBtnCheck = document.getElementById("enableSkipBtnCheck");
 
   // Text templates (from HTML — emoji-safe)
   const txtStatusWork = document.getElementById("txt-status-work");
@@ -26,9 +32,22 @@ document.addEventListener("DOMContentLoaded", () => {
   // SHA-256 hash of "12321" — changed via setup.bat
   const SECRET_PASSWORD_HASH = "5cac0a318669fadfee734fb340a5f5b70b428ac57a9f4b109cb6e150b2ba7e57";
 
+  const ADULTS_MESSAGE = `Your eyes and brain need darkness.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Stand up now, drink some water, and look away</strong> <br> from the screen to prevent dizziness.`;
+
+  const KIDS_MESSAGE = `Enough playtime for now!<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Time to study and open your books</strong> <br> we'll play again later.`;
+
   let lockTimeout;
 
-  // SHA-256 hash function (Web Crypto API)
+  function formatPrettyDuration(seconds) {
+    const safe = Math.max(0, Math.floor(seconds || 0));
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
+    const s = safe % 60;
+    if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+    if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`;
+    return `${s}s`;
+  }
+
   async function sha256(text) {
     const buf = new TextEncoder().encode(text);
     const hashBuf = await crypto.subtle.digest("SHA-256", buf);
@@ -37,79 +56,116 @@ document.addEventListener("DOMContentLoaded", () => {
       .join("");
   }
 
-  // Unlock logic
   unlockBtn.addEventListener("click", async () => {
     const pw = passwordInput.value;
     const hash = await sha256(pw);
-    
+
     if (hash === SECRET_PASSWORD_HASH) {
       unlockUI();
       chrome.storage.local.set({ isUnlocked: true });
       startAutoLockTimer();
     } else {
-      alert("Wrong password!");
+      alert("Incorrect password!");
     }
   });
 
   const manualLockBtn = document.getElementById("manualLockBtn");
-
   manualLockBtn.addEventListener("click", () => {
     lockUI();
   });
 
   function unlockUI() {
     if (mainControls) mainControls.classList.remove("disabled-content");
-    if (passwordSection) passwordSection.style.display = "none"; 
+    if (passwordSection) passwordSection.style.display = "none";
     passwordInput.value = "";
   }
 
-  // Lock UI function
   function lockUI() {
     if (mainControls) mainControls.classList.add("disabled-content");
     if (passwordSection) passwordSection.style.display = "block";
     chrome.storage.local.set({ isUnlocked: false });
   }
 
-  // Auto-lock timer (5 minutes = 300000ms)
   function startAutoLockTimer() {
     clearTimeout(lockTimeout);
     lockTimeout = setTimeout(() => {
       lockUI();
-    }, 5 * 60 * 1000); 
+    }, 5 * 60 * 1000);
   }
 
-  // Save checkbox choice when changed
   skipMediaCheck.addEventListener("change", () => {
     chrome.storage.local.set({ skipOnMedia: skipMediaCheck.checked });
   });
 
-  // Load data from storage
-  chrome.storage.local.get(["userInitialWorkTime", "userWorkTime", "userBreakTime", "userCustomMessage", "timeLeft", "currentState", "isStopped", "skipOnMedia", "isUnlocked", "totalSeconds"], (data) => {
-    initialWorkInput.value = data.userInitialWorkTime || 60; 
-    workInput.value = data.userWorkTime || 20;
-    breakInput.value = data.userBreakTime || 15;
-    skipMediaCheck.checked = data.skipOnMedia || false;
-    
-    if (data.userCustomMessage && customMessageInput) {
-      customMessageInput.value = data.userCustomMessage;
-    }
-    
-    if (data.isUnlocked === true) {
-      unlockUI();
-      startAutoLockTimer();
-    } else {
-      lockUI();
-    }
-
-    const totalSecs = data.totalSeconds || 0;
-    const totalMinutes = Math.floor(totalSecs / 60);
-    if (totalTimeDisplay && txtTotalTime) {
-      totalTimeDisplay.innerText = `${txtTotalTime.innerText}: ${totalMinutes}m.`;
-    }
-
-    const isStopped = data.isStopped !== false;
-    updateUI(data.timeLeft || 0, data.currentState || "work", isStopped);
+  enableSkipBtnCheck.addEventListener("change", () => {
+    chrome.storage.local.set({ enableSkipBtn: enableSkipBtnCheck.checked });
   });
+
+  presetAdultsBtn.addEventListener("click", () => {
+    customMessageInput.value = ADULTS_MESSAGE;
+    chrome.storage.local.set({ userCustomMessage: ADULTS_MESSAGE });
+  });
+
+  presetKidsBtn.addEventListener("click", () => {
+    customMessageInput.value = KIDS_MESSAGE;
+    chrome.storage.local.set({ userCustomMessage: KIDS_MESSAGE });
+  });
+
+  previewBlackoutBtn.addEventListener("click", () => {
+    const msg = customMessageInput ? customMessageInput.value : "";
+    chrome.storage.local.set({ userCustomMessage: msg }, () => {
+      chrome.runtime.sendMessage({
+        action: "previewBlackout",
+        customMessage: msg
+      });
+    });
+  });
+
+  chrome.storage.local.get(
+    [
+      "userInitialWorkTime",
+      "userWorkTime",
+      "userBreakTime",
+      "workBoostMinutes",
+      "workBoostLimit",
+      "userCustomMessage",
+      "timeLeft",
+      "currentState",
+      "isStopped",
+      "skipOnMedia",
+      "enableSkipBtn",
+      "isUnlocked",
+      "totalSeconds"
+    ],
+    (data) => {
+      initialWorkInput.value = data.userInitialWorkTime || 60;
+      workInput.value = data.userWorkTime || 20;
+      breakInput.value = data.userBreakTime || 15;
+      workBoostMinInput.value = data.workBoostMinutes ?? 5;
+      workBoostLimitInput.value = data.workBoostLimit ?? 2;
+      skipMediaCheck.checked = data.skipOnMedia || false;
+      enableSkipBtnCheck.checked = data.enableSkipBtn !== false;
+
+      if (data.userCustomMessage && customMessageInput) {
+        customMessageInput.value = data.userCustomMessage;
+      }
+
+      if (data.isUnlocked === true) {
+        unlockUI();
+        startAutoLockTimer();
+      } else {
+        lockUI();
+      }
+
+      const totalSecs = data.totalSeconds || 0;
+      if (totalTimeDisplay && txtTotalTime) {
+        totalTimeDisplay.innerText = `${txtTotalTime.innerText}: ${formatPrettyDuration(totalSecs)}`;
+      }
+
+      const isStopped = data.isStopped !== false;
+      updateUI(data.timeLeft || 0, data.currentState || "work", isStopped);
+    }
+  );
 
   function updateUI(timeLeft, state, isStopped) {
     if (isStopped) {
@@ -131,14 +187,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Listen for live messages from background.js
   chrome.runtime.onMessage.addListener((message) => {
     if (message.action === "tick") {
       updateUI(message.timeLeft, message.currentState, message.isStopped);
-      
+
       if (message.totalSeconds !== undefined && totalTimeDisplay && txtTotalTime) {
-        const totalMinutes = Math.floor(message.totalSeconds / 60);
-        totalTimeDisplay.innerText = `${txtTotalTime.innerText}: ${totalMinutes}m.`;
+        totalTimeDisplay.innerText = `${txtTotalTime.innerText}: ${formatPrettyDuration(message.totalSeconds)}`;
       }
     }
   });
@@ -155,36 +209,54 @@ document.addEventListener("DOMContentLoaded", () => {
     chrome.storage.local.set({ userBreakTime: parseInt(breakInput.value) || 15 });
   });
 
+  workBoostMinInput.addEventListener("input", () => {
+    const val = Math.max(1, parseInt(workBoostMinInput.value) || 1);
+    chrome.storage.local.set({ workBoostMinutes: val });
+  });
+
+  workBoostLimitInput.addEventListener("input", () => {
+    const val = Math.max(0, parseInt(workBoostLimitInput.value) || 0);
+    chrome.storage.local.set({ workBoostLimit: val });
+  });
+
   if (customMessageInput) {
     customMessageInput.addEventListener("input", () => {
       chrome.storage.local.set({ userCustomMessage: customMessageInput.value });
     });
   }
 
-  // Start Timer
   startBtn.addEventListener("click", () => {
-    const initTime = parseInt(initialWorkInput.value) || 60; 
+    const initTime = parseInt(initialWorkInput.value) || 60;
     const wTime = parseInt(workInput.value) || 20;
     const bTime = parseInt(breakInput.value) || 15;
+    const boostMin = Math.max(1, parseInt(workBoostMinInput.value) || 1);
+    const boostLim = Math.max(0, parseInt(workBoostLimitInput.value) || 0);
 
     chrome.storage.local.set({
-      userInitialWorkTime: initTime, 
+      userInitialWorkTime: initTime,
       userWorkTime: wTime,
       userBreakTime: bTime,
-      workTime: wTime, 
+      workTime: wTime,
       breakTime: bTime,
-      timeLeft: initTime * 60, 
+      workBoostMinutes: boostMin,
+      workBoostLimit: boostLim,
+      workBoostUsed: 0,
+      timeLeft: initTime * 60,
       currentState: "work",
       skipOnMedia: skipMediaCheck.checked,
+      enableSkipBtn: enableSkipBtnCheck.checked,
       isStopped: false
     }, () => {
       chrome.runtime.sendMessage({ action: "startTimer" });
     });
   });
 
-  // Stop Timer
   stopBtn.addEventListener("click", () => {
-    chrome.storage.local.set({ isStopped: true, timeLeft: 0 }, () => {
+    chrome.storage.local.set({
+      isStopped: true,
+      timeLeft: 0,
+      workBoostUsed: 0
+    }, () => {
       chrome.runtime.sendMessage({ action: "stopTimer" });
       updateUI(0, "work", true);
     });

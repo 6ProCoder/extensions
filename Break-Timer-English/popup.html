@@ -19,7 +19,7 @@
       color: #2c3e50;
     }
 
-    /* Lock System / Password Section */
+    /* Password Section */
     #passwordSection {
       background: #fff;
       border: 1px solid #ebd3d3;
@@ -29,7 +29,7 @@
       box-shadow: 0 2px 5px rgba(0,0,0,0.05);
       text-align: center;
     }
-    
+
     #passwordSection input[type="password"] {
       width: 70%;
       padding: 6px;
@@ -78,7 +78,7 @@
       margin-top: 5px;
     }
 
-    /* Forms and Data Input */
+    /* Forms and Inputs */
     .input-group {
       margin-bottom: 10px;
       display: flex;
@@ -91,8 +91,7 @@
       font-weight: 500;
     }
 
-    .input-group input[type="number"], 
-    .input-group input[type="text"] {
+    .input-group input[type="number"] {
       width: 70px;
       padding: 4px;
       border: 1px solid #ccc;
@@ -100,14 +99,85 @@
       text-align: center;
     }
 
-    .input-group input[type="text"] {
-      width: 140px;
-      text-align: left;
+    .message-group {
+      margin-bottom: 10px;
+    }
+
+    .message-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .message-header label {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .preset-buttons {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-btn {
+      padding: 3px 7px;
+      font-size: 0.72rem;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+      color: white;
+    }
+
+    #presetAdultsBtn {
+      background: #34495e;
+    }
+    #presetAdultsBtn:hover {
+      background: #2c3e50;
+    }
+
+    #presetKidsBtn {
+      background: #9b59b6;
+    }
+    #presetKidsBtn:hover {
+      background: #8e44ad;
+    }
+
+    #previewBlackoutBtn {
+      background: #e67e22;
+    }
+    #previewBlackoutBtn:hover {
+      background: #d35400;
+    }
+
+    #customMessageInput {
+      width: 100%;
+      min-width: 100%;
+      max-width: 100%;
+      min-height: 68px;
+      max-height: 300px;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      box-sizing: border-box;
+      resize: vertical;
+      overflow-y: auto;
     }
 
     .checkbox-group {
-      margin: 12px 0;
+      margin: 10px 0;
       font-size: 0.9rem;
+    }
+
+    .checkbox-group label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
     }
 
     /* Buttons */
@@ -129,11 +199,11 @@
     #stopBtn { background: #e74c3c; color: white; width: 48%; }
     #stopBtn:hover { background: #c0392b; }
 
-    #manualLockBtn { 
-      background: #7f8c8d; 
-      color: white; 
-      width: 100%; 
-      margin-top: 10px; 
+    #manualLockBtn {
+      background: #7f8c8d;
+      color: white;
+      width: 100%;
+      margin-top: 10px;
       padding: 6px;
       font-size: 0.85rem;
     }
@@ -152,14 +222,14 @@
 
   <!-- 🔒 Password Section -->
   <div id="passwordSection">
-    <p style="margin: 0 0 8px 0; font-size: 0.9rem; font-weight: bold;">UI is locked</p>
+    <p style="margin: 0 0 8px 0; font-size: 0.9rem; font-weight: bold;">The UI is locked</p>
     <input type="password" id="adminPassword" placeholder="Password...">
     <button id="unlockBtn">Unlock</button>
   </div>
 
   <!-- ⚙️ Main Controls -->
   <div id="mainControls">
-    
+
     <!-- Timer Display -->
     <div class="display-container">
       <div id="statusDisplay">Stopped</div>
@@ -167,7 +237,7 @@
       <div id="totalTimeDisplay">Total time: 0m</div>
     </div>
 
-    <!-- Time Settings & Messages -->
+    <!-- Time & Message Settings -->
     <div class="input-group">
       <label for="initialWorkTimeInput">Initial Time (m):</label>
       <input type="number" id="initialWorkTimeInput" value="60" min="1">
@@ -184,14 +254,37 @@
     </div>
 
     <div class="input-group">
-      <label for="customMessageInput">Message:</label>
-      <input type="text" id="customMessageInput" placeholder="Custom message...">
+      <label for="workBoostMinInput">Work Boost (m):</label>
+      <input type="number" id="workBoostMinInput" value="5" min="1">
     </div>
 
-    <!-- Options (Checkboxes) -->
+    <div class="input-group">
+      <label for="workBoostLimitInput">Max Work Boosts:</label>
+      <input type="number" id="workBoostLimitInput" value="2" min="0">
+    </div>
+
+    <div class="message-group">
+      <div class="message-header">
+        <label for="customMessageInput">Message:</label>
+        <div class="preset-buttons">
+          <button type="button" class="mini-btn" id="presetAdultsBtn" title="Message for adults">Adults</button>
+          <button type="button" class="mini-btn" id="presetKidsBtn" title="Message for kids">Kids</button>
+          <button type="button" class="mini-btn" id="previewBlackoutBtn" title="Preview screen">Preview</button>
+        </div>
+      </div>
+      <textarea id="customMessageInput" placeholder="Custom message..."></textarea>
+    </div>
+
+    <!-- Checkboxes -->
     <div class="checkbox-group">
       <label>
-        <input type="checkbox" id="skipOnMediaCheck"> Skip on media playback
+        <input type="checkbox" id="skipOnMediaCheck"> Skip when Media is playing
+      </label>
+    </div>
+
+    <div class="checkbox-group">
+      <label>
+        <input type="checkbox" id="enableSkipBtnCheck" checked> Enable Skip button
       </label>
     </div>
 

@@ -1,21 +1,22 @@
 // status.js
-const GREEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const GREEK_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const EN_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function formatDate(dateStr) {
-  // "2026-12-04" → "Wed 4 Dec"
+  // "2026-12-04" → "Fri Dec 4"
   const [y, m, d] = dateStr.split("-").map(Number);
   const date = new Date(y, m - 1, d);
-  const dayName = GREEK_DAYS[date.getDay()];
-  return `${dayName} ${d} ${GREEK_MONTHS[m - 1]}`;
+  const dayName = EN_DAYS[date.getDay()].slice(0, 3);
+  return `${dayName} ${EN_MONTHS[m - 1]} ${d}`;
 }
 
 function formatDuration(seconds) {
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (m > 0) return `${m}m ${s}s`;
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`;
   return `${s}s`;
 }
 
@@ -52,8 +53,7 @@ function updateStatus() {
         document.title = `🛑 ${timeStr} | Break Timer`;
       }
 
-      const totalMins = Math.floor((res.totalSeconds || 0) / 60);
-      totalEl.innerText = `Total time: ${totalMins}m.`;
+      totalEl.innerText = `Total time: ${formatDuration(res.totalSeconds || 0)}`;
     }
   );
 }
@@ -69,8 +69,8 @@ function updateWeekly() {
 
     // Week: from weekStart to today
     const weekStart = log.weekStart ? new Date(log.weekStart) : new Date();
-    const weekStartStr = `${weekStart.getDate()} ${GREEK_MONTHS[weekStart.getMonth()]}`;
-    infoEl.innerText = `Week from ${weekStartStr}`;
+    const weekStartStr = `${EN_MONTHS[weekStart.getMonth()]} ${weekStart.getDate()}`;
+    infoEl.innerText = `Week starting ${weekStartStr}`;
 
     // Sort days
     const sortedDays = Object.keys(days).sort();
@@ -93,14 +93,14 @@ function updateWeekly() {
         `;
       }
       daysEl.innerHTML = html;
-      totalEl.innerText = `Week total: ${formatDuration(weekTotal)}`;
+      totalEl.innerText = `Weekly total: ${formatDuration(weekTotal)}`;
     }
   });
 }
 
 // Manual week reset
 document.getElementById("resetBtn").addEventListener("click", () => {
-  if (confirm("Reset the weekly log?")) {
+  if (confirm("Clear the weekly log?")) {
     chrome.storage.local.set({
       weeklyLog: { weekStart: Date.now(), days: {} }
     }, () => {
@@ -109,7 +109,7 @@ document.getElementById("resetBtn").addEventListener("click", () => {
   }
 });
 
-// Update every 1s
+// Update every 1s / 5s
 setInterval(updateStatus, 1000);
 setInterval(updateWeekly, 5000);
 updateStatus();

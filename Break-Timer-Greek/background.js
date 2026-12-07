@@ -1,5 +1,5 @@
-// background.js — Break Timer Strict Loop v3.3
-// Status σε ξεχωριστό popup — κλείνει ΠΡΙΝ το reset για να μην μπερδεύεται ο Opera GX
+// background.js — Break Timer Strict Loop v4.0 (Greek)
+// Status in separate popup — closes BEFORE reset so Opera GX doesn't get confused
 
 const ALARM_NAME = "breakTimerTick";
 const WEEKLY_ALARM_NAME = "breakTimerWeekly";
@@ -7,6 +7,8 @@ const TICK_SEC = 1;
 const NON_ACTIVE_TAB_UPDATE_EVERY = 3;
 const STATUS_URL_PART = "status.html";
 const ENSURE_STATUS_INTERVAL_MS = 5000;
+const MILESTONE_WARNING_SEC = 10;
+const MILESTONE_TARGETS = [15 * 60, 10 * 60, 5 * 60, 3 * 60];
 
 let hasSiteAccess = true;
 let tickCounter = 0;
@@ -21,6 +23,10 @@ const DEFAULTS = {
   userBreakTime: 15,
   workTime: 20,
   breakTime: 15,
+  workBoostMinutes: 5,
+  workBoostLimit: 2,
+  workBoostUsed: 0,
+  enableSkipBtn: true,
   timeLeft: 60 * 60,
   totalSeconds: 0,
   currentState: "work",
@@ -54,14 +60,28 @@ function inject(tabId, func, args = []) {
   }).catch(() => {});
 }
 
+function formatPrettyDuration(seconds) {
+  const safe = Math.max(0, Math.floor(seconds || 0));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) return m > 0 ? `${h}ω ${m}λ` : `${h}ω`;
+  if (m > 0) return s > 0 ? `${m}λ ${s}δ` : `${m}λ`;
+  return `${s}δ`;
+}
+
+function shouldShowWorkWarning(secondsLeft) {
+  if (secondsLeft <= 60) return true;
+  return MILESTONE_TARGETS.some(
+    (target) => secondsLeft <= target && secondsLeft > target - MILESTONE_WARNING_SEC
+  );
+}
+
 // ─────────────────────────────────────────────────────────────
-// STATUS WINDOW — ΕΛΕΓΧΟΣ ΠΡΙΝ ΤΟ ΑΝΟΙΓΜΑ
+// STATUS WINDOW — CHECK BEFORE OPENING
 // ─────────────────────────────────────────────────────────────
 function openStatusTab() {
-  if (statusWindowOpening) {
-    console.log("[Status] openStatusTab: ήδη σε άνοιγμα — skip");
-    return;
-  }
+  if (statusWindowOpening) return;
 
   statusWindowOpening = true;
   const statusUrl = chrome.runtime.getURL(STATUS_URL_PART);
@@ -74,7 +94,6 @@ function openStatusTab() {
           statusWindowId = win.id;
           statusTabId = tab.id;
           statusWindowOpening = false;
-          console.log("[Status] Υπάρχει ήδη (window id=" + win.id + ") — skip create");
           return;
         }
       }
@@ -94,7 +113,6 @@ function openStatusTab() {
         if (win) {
           statusWindowId = win.id;
           statusTabId = win.tabs?.[0]?.id;
-          console.log("[Status] Άνοιξε νέο popup window id=" + win.id);
         }
         statusWindowOpening = false;
       }
@@ -104,11 +122,8 @@ function openStatusTab() {
 
 function ensureStatusTab() {
   const now = Date.now();
-  if (now - lastEnsureStatusTime < ENSURE_STATUS_INTERVAL_MS) {
-    return;
-  }
+  if (now - lastEnsureStatusTime < ENSURE_STATUS_INTERVAL_MS) return;
   lastEnsureStatusTime = now;
-
   if (statusWindowOpening) return;
 
   const statusUrl = chrome.runtime.getURL(STATUS_URL_PART);
@@ -133,7 +148,7 @@ function ensureStatusTabForce() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// ΚΛΕΙΣΙΜΟ STATUS WINDOW ΠΡΙΝ ΤΟ RELOAD
+// CLOSE STATUS WINDOW BEFORE RELOAD
 // ─────────────────────────────────────────────────────────────
 function closeStatusWindowThenReload() {
   const statusUrl = chrome.runtime.getURL(STATUS_URL_PART);
@@ -151,7 +166,6 @@ function closeStatusWindowThenReload() {
     }
 
     if (toClose.length === 0) {
-      console.log("[Reset] Δεν υπάρχει status window — reload");
       chrome.runtime.reload();
       return;
     }
@@ -160,9 +174,7 @@ function closeStatusWindowThenReload() {
     for (const winId of toClose) {
       chrome.windows.remove(winId, () => {
         closed++;
-        console.log(`[Reset] Έκλεισα window ${winId} (${closed}/${toClose.length})`);
         if (closed === toClose.length) {
-          console.log("[Reset] Όλα έκλεισαν — reload σε 300ms");
           setTimeout(() => chrome.runtime.reload(), 300);
         }
       });
@@ -194,7 +206,6 @@ function resetWeeklyLog() {
   chrome.storage.local.set({
     weeklyLog: { weekStart: Date.now(), days: {} }
   });
-  console.log("[Break Timer] Weekly log reset");
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -204,19 +215,27 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (changeInfo.status !== "complete" || !isHttpUrl(tab.url)) return;
 
   chrome.storage.local.get(
-    ["currentState", "timeLeft", "breakTime", "totalSeconds", "userCustomMessage"],
+    [
+      "currentState", "timeLeft", "breakTime", "totalSeconds", "userCustomMessage",
+      "workBoostMinutes", "workBoostLimit", "workBoostUsed", "enableSkipBtn"
+    ],
     (res) => {
       if (res.currentState !== "break" || !(res.timeLeft > 0)) return;
       const customMsg = res.userCustomMessage || "";
-      applyBlackoutToTab(tabId, res.timeLeft, res.totalSeconds || 0, customMsg);
+      const boostMin = Math.max(1, res.workBoostMinutes ?? 5);
+      const boostLimit = Math.max(0, res.workBoostLimit ?? 2);
+      const boostUsed = res.workBoostUsed || 0;
+      const canAddWork = boostLimit > 0 && boostUsed < boostLimit;
+      const skipEnabled = res.enableSkipBtn !== false;
+
+      applyBlackoutToTab(tabId, res.timeLeft, res.totalSeconds || 0, customMsg, boostMin, canAddWork);
 
       const totalBreak = (res.breakTime || 15) * 60;
-      if (res.timeLeft <= totalBreak * 0.40) {
-        inject(tabId, () => {
-          const b = document.getElementById("chrome-break-skip-btn");
-          if (b) b.style.display = "inline-block";
-        });
-      }
+      const shouldShowSkip = skipEnabled && res.timeLeft <= totalBreak * 0.40;
+      inject(tabId, (showSkip) => {
+        const b = document.getElementById("chrome-break-skip-btn");
+        if (b) b.style.display = showSkip ? "inline-block" : "none";
+      }, [shouldShowSkip]);
     }
   );
 });
@@ -249,12 +268,8 @@ chrome.runtime.onStartup.addListener(() => {
       const bMin = res.userBreakTime || 15;
       chrome.storage.local.set(
         {
-          totalSeconds: 0,
-          isStopped: false,
-          currentState: "work",
-          timeLeft: initMin * 60,
-          workTime: wMin,
-          breakTime: bMin
+          totalSeconds: 0, isStopped: false, currentState: "work",
+          timeLeft: initMin * 60, workTime: wMin, breakTime: bMin, workBoostUsed: 0
         },
         () => {
           startTimer();
@@ -283,6 +298,82 @@ chrome.runtime.onMessage.addListener((message) => {
         { currentState: "work", timeLeft: w * 60 },
         () => sendMessageToPopup(w * 60, "work", false)
       );
+    });
+  } else if (message.action === "addWorkTimeFromBreak") {
+    chrome.storage.local.get(
+      ["currentState", "workBoostMinutes", "workBoostLimit", "workBoostUsed"],
+      (res) => {
+        if (res.currentState !== "break") return;
+        const boostMin = Math.max(1, res.workBoostMinutes ?? 5);
+        const boostLimit = Math.max(0, res.workBoostLimit ?? 2);
+        const boostUsed = res.workBoostUsed || 0;
+        if (boostLimit <= 0 || boostUsed >= boostLimit) return;
+
+        const nextUsed = boostUsed + 1;
+        const workSeconds = boostMin * 60;
+
+        removeBlackoutAndWarningFromAllTabs();
+        chrome.storage.local.set(
+          { currentState: "work", timeLeft: workSeconds, workBoostUsed: nextUsed },
+          () => sendMessageToPopup(workSeconds, "work", false)
+        );
+      }
+    );
+  } else if (message.action === "previewBlackout") {
+    chrome.storage.local.get(["timeLeft", "breakTime", "totalSeconds", "userCustomMessage"], (res) => {
+      const previewMsg = message.customMessage !== undefined ? message.customMessage : (res.userCustomMessage || "");
+      const previewSeconds = res.currentState === "break" && res.timeLeft > 0 ? res.timeLeft : ((res.breakTime || 15) * 60);
+      const totalPretty = formatPrettyDuration(res.totalSeconds || 0);
+      const mins = Math.floor(previewSeconds / 60);
+      const secs = previewSeconds % 60;
+      const timeStr = `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+
+      getHttpTabs((tabs) => {
+        for (const tab of tabs) {
+          inject(tab.id, (tStr, totStr, msgText) => {
+            const existing = document.getElementById("chrome-break-overlay");
+            if (existing) existing.remove();
+
+            const overlay = document.createElement("div");
+            overlay.id = "chrome-break-overlay";
+            Object.assign(overlay.style, {
+              position: "fixed", top: "0", left: "0", width: "100vw", height: "100vh",
+              backgroundColor: "black", zIndex: "99999998", pointerEvents: "all"
+            });
+
+            const text = document.createElement("div");
+            Object.assign(text.style, {
+              color: "white", fontFamily: "Arial, sans-serif", fontSize: "32px",
+              position: "absolute", top: "50%", left: "50%",
+              transform: "translate(-50%, -50%)", textAlign: "center"
+            });
+
+            const defaultMessage = `Τα μάτια και ο εγκέφαλός σου χρειάζονται σκοτάδι.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Σήκω τώρα, πιες λίγο νερό και κοίταξε μακριά</strong> <br> από την οθόνη για να προλάβεις τη ζαλάδα.`;
+            const displayMessage = msgText || defaultMessage;
+
+            text.innerHTML = `
+              <div style="all: initial !important; display: block !important; width: 750px !important; max-width: 95vw !important; margin: 0 auto !important; text-align: center !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; line-height: 1.6 !important; color: #dfe6e9 !important;">
+                <span style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 16px !important; font-weight: bold !important; color: #e67e22 !important; display: block !important; margin-bottom: 10px !important; text-align: center !important;">ΛΕΙΤΟΥΡΓΙΑ ΠΡΟΕΠΙΣΚΟΠΗΣΗΣ</span>
+                <span style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 34px !important; font-weight: bold !important; color: #2ecc71 !important; display: block !important; margin-bottom: 20px !important; text-align: center !important;">Ώρα για διάλειμμα! ⏳</span>
+                <span style="all: initial !important; display: block !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; color: #dfe6e9 !important; margin-bottom: 30px !important; padding: 0 15px !important; letter-spacing: 0.5px !important; line-height: 1.6 !important; text-align: center !important;">${displayMessage}</span>
+                <span id="chrome-break-timer" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 30px !important; font-weight: bold !important; color: #f1c40f !important; display: block !important; margin-top: 20px !important; text-align: center !important;">Υπολειπόμενος χρόνος: ${tStr}</span>
+                <span id="chrome-break-total-time" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 20px !important; color: #b2bec3 !important; display: block !important; margin-top: 8px !important; text-align: center !important;">Συνολικός χρόνος: ${totStr}</span>
+                <div style="margin-top: 30px;">
+                  <button id="chrome-break-preview-close-btn" style="padding: 12px 32px; font-size: 20px; font-weight: bold; color: white; background-color: #e74c3c; border: none; border-radius: 6px; cursor: pointer; pointer-events: all;">Κλείσιμο Προεπισκόπησης</button>
+                </div>
+              </div>
+            `;
+
+            overlay.appendChild(text);
+            document.body.appendChild(overlay);
+
+            document.getElementById("chrome-break-preview-close-btn").addEventListener("click", () => {
+              const o = document.getElementById("chrome-break-overlay");
+              if (o) o.remove();
+            });
+          }, [timeStr, totalPretty, previewMsg]);
+        }
+      });
     });
   } else if (message.action === "openStatusTab") {
     ensureStatusTabForce();
@@ -347,18 +438,19 @@ function tick() {
   ensureStatusTab();
 
   chrome.storage.local.get(
-    ["timeLeft", "currentState", "workTime", "breakTime", "isStopped", "skipOnMedia", "totalSeconds"],
+    ["timeLeft", "currentState", "workTime", "breakTime", "isStopped", "skipOnMedia", "enableSkipBtn", "totalSeconds"],
     (res) => {
       if (res.isStopped) return;
       if (!hasSiteAccess) return;
 
       let totalSecs = (res.totalSeconds || 0) + 1;
-      const totalMinutes = Math.floor(totalSecs / 60);
+      const totalPretty = formatPrettyDuration(totalSecs);
 
       const timeLeft = res.timeLeft ?? 60 * 60;
       const currentState = res.currentState || "work";
       const breakTime = res.breakTime || 15;
       const workTime = res.workTime || 20;
+      const skipEnabled = res.enableSkipBtn !== false;
       let currentLeft = timeLeft - 1;
 
       addWeeklyLog(1);
@@ -370,7 +462,7 @@ function tick() {
               if (tabs && tabs.length > 0) {
                 chrome.storage.local.set({ timeLeft: 1, totalSeconds: totalSecs });
                 sendMessageToPopup(1, "work", false);
-                updateWarningOnAllTabs(1, totalMinutes);
+                updateWarningOnAllTabs(1, totalPretty);
               } else {
                 chrome.storage.local.set({ totalSeconds: totalSecs }, () => {
                   goToBreak(breakTime * 60);
@@ -397,13 +489,16 @@ function tick() {
       sendMessageToPopup(currentLeft, currentState, false);
 
       if (currentState === "work") {
-        if (currentLeft <= 60) updateWarningOnAllTabs(currentLeft, totalMinutes);
-        else removeWarningFromAllTabs();
+        if (shouldShowWorkWarning(currentLeft)) {
+          updateWarningOnAllTabs(currentLeft, totalPretty);
+        } else {
+          removeWarningFromAllTabs();
+        }
       } else if (currentState === "break") {
         const totalBreakSeconds = breakTime * 60;
-        const showSkip = currentLeft <= totalBreakSeconds * 0.40;
+        const showSkip = skipEnabled && currentLeft <= totalBreakSeconds * 0.40;
         const doAll = tickCounter % NON_ACTIVE_TAB_UPDATE_EVERY === 0;
-        updateBlackoutTimerOnAllTabs(currentLeft, showSkip, totalSecs, doAll);
+        updateBlackoutTimerOnAllTabs(currentLeft, showSkip, totalPretty, doAll);
       }
     }
   );
@@ -430,46 +525,35 @@ function pauseAllMedia() {
 // ─────────────────────────────────────────────────────────────
 function sendMessageToPopup(timeLeft, currentState, isStopped) {
   chrome.storage.local.get(["totalSeconds"], (res) => {
-    chrome.runtime
-      .sendMessage({
-        action: "tick",
-        timeLeft,
-        currentState,
-        isStopped,
-        totalSeconds: res.totalSeconds || 0
-      })
-      .catch(() => {});
+    chrome.runtime.sendMessage({
+      action: "tick", timeLeft, currentState, isStopped, totalSeconds: res.totalSeconds || 0
+    }).catch(() => {});
   });
 }
 
 // ─────────────────────────────────────────────────────────────
 // WARNING
 // ─────────────────────────────────────────────────────────────
-function updateWarningOnAllTabs(secondsLeft, totalMinutes) {
+function updateWarningOnAllTabs(secondsLeft, totalPretty) {
+  const leftPretty = formatPrettyDuration(secondsLeft);
   getHttpTabs((tabs) => {
     for (const tab of tabs) {
-      inject(
-        tab.id,
-        (secs, totalMins) => {
-          let w = document.getElementById("chrome-break-warning");
-          if (!w) {
-            w = document.createElement("div");
-            w.id = "chrome-break-warning";
-            Object.assign(w.style, {
-              position: "fixed", bottom: "20px", right: "20px",
-              backgroundColor: "#e74c3c", color: "white",
-              padding: "12px 20px", borderRadius: "8px",
-              fontFamily: "Arial, sans-serif", fontSize: "14px",
-              fontWeight: "bold", zIndex: "999999999",
-              boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-              pointerEvents: "none"
-            });
-            document.body.appendChild(w);
-          }
-          w.innerText = `⚠️ Διάλειμμα σε: ${secs}δ. | Συνολικός χρόνος: ${totalMins}λ.`;
-        },
-        [secondsLeft, totalMinutes]
-      );
+      inject(tab.id, (leftStr, totalStr) => {
+        let w = document.getElementById("chrome-break-warning");
+        if (!w) {
+          w = document.createElement("div");
+          w.id = "chrome-break-warning";
+          Object.assign(w.style, {
+            position: "fixed", bottom: "20px", right: "20px",
+            backgroundColor: "#e74c3c", color: "white", padding: "12px 20px",
+            borderRadius: "8px", fontFamily: "Arial, sans-serif", fontSize: "14px",
+            fontWeight: "bold", zIndex: "999999999",
+            boxShadow: "0 4px 12px rgba(0,0,0,0.15)", pointerEvents: "none"
+          });
+          document.body.appendChild(w);
+        }
+        w.innerText = `⚠️ Διάλειμμα σε: ${leftStr} | Συνολικός χρόνος: ${totalStr}`;
+      }, [leftPretty, totalPretty]);
     }
   });
 }
@@ -489,108 +573,102 @@ function removeWarningFromAllTabs() {
 // BLACKOUT
 // ─────────────────────────────────────────────────────────────
 function goToBreak(breakDuration) {
-  chrome.storage.local.set(
-    { currentState: "break", timeLeft: breakDuration },
-    () => {
-      removeWarningFromAllTabs();
-      applyBlackoutToAllTabs(breakDuration);
-      sendMessageToPopup(breakDuration, "break", false);
+  chrome.storage.local.set({ currentState: "break", timeLeft: breakDuration }, () => {
+    removeWarningFromAllTabs();
+    applyBlackoutToAllTabs(breakDuration);
+    sendMessageToPopup(breakDuration, "break", false);
+  });
+}
+
+function applyBlackoutToAllTabs(initialSeconds) {
+  chrome.storage.local.get(
+    ["totalSeconds", "userCustomMessage", "workBoostMinutes", "workBoostLimit", "workBoostUsed"],
+    (res) => {
+      const totalPretty = formatPrettyDuration(res.totalSeconds || 0);
+      const customMsg = res.userCustomMessage || "";
+      const boostMin = Math.max(1, res.workBoostMinutes ?? 5);
+      const boostLimit = Math.max(0, res.workBoostLimit ?? 2);
+      const boostUsed = res.workBoostUsed || 0;
+      const canAddWork = boostLimit > 0 && boostUsed < boostLimit;
+
+      getHttpTabs((tabs) => {
+        for (const tab of tabs) {
+          applyBlackoutToTab(tab.id, initialSeconds, totalPretty, customMsg, boostMin, canAddWork);
+        }
+      });
     }
   );
 }
 
-function applyBlackoutToAllTabs(initialSeconds) {
-  chrome.storage.local.get(["totalSeconds", "userCustomMessage"], (res) => {
-    const totalSecs = res.totalSeconds || 0;
-    const customMsg = res.userCustomMessage || "";
-    getHttpTabs((tabs) => {
-      for (const tab of tabs) {
-        applyBlackoutToTab(tab.id, initialSeconds, totalSecs, customMsg);
-      }
-    });
-  });
-}
-
-function applyBlackoutToTab(tabId, initialSeconds, totalSeconds, customMsg) {
+function applyBlackoutToTab(tabId, initialSeconds, totalPretty, customMsg, boostMin = 5, canAddWork = false) {
   const mins = Math.floor(initialSeconds / 60);
   const secs = initialSeconds % 60;
   const formattedTime = `${mins}:${secs < 10 ? "0" : ""}${secs}`;
-  const totalMinutes = Math.floor((totalSeconds || 0) / 60);
 
-  inject(
-    tabId,
-    (timeStr, totalMins, userMessage) => {
-      if (document.getElementById("chrome-break-overlay")) return;
+  inject(tabId, (timeStr, totalStr, userMessage, boostMinutesVal, showBoostBtn) => {
+    if (document.getElementById("chrome-break-overlay")) return;
 
-      const overlay = document.createElement("div");
-      overlay.id = "chrome-break-overlay";
-      Object.assign(overlay.style, {
-        position: "fixed", top: "0", left: "0",
-        width: "100vw", height: "100vh",
-        backgroundColor: "black", zIndex: "99999998",
-        pointerEvents: "all"
-      });
+    const overlay = document.createElement("div");
+    overlay.id = "chrome-break-overlay";
+    Object.assign(overlay.style, {
+      position: "fixed", top: "0", left: "0", width: "100vw", height: "100vh",
+      backgroundColor: "black", zIndex: "99999998", pointerEvents: "all"
+    });
 
-      const text = document.createElement("div");
-      Object.assign(text.style, {
-        color: "white", fontFamily: "Arial, sans-serif",
-        fontSize: "32px", position: "absolute",
-        top: "50%", left: "50%",
-        transform: "translate(-50%, -50%)",
-        textAlign: "center"
-      });
+    const text = document.createElement("div");
+    Object.assign(text.style, {
+      color: "white", fontFamily: "Arial, sans-serif", fontSize: "32px",
+      position: "absolute", top: "50%", left: "50%",
+      transform: "translate(-50%, -50%)", textAlign: "center"
+    });
 
-      const defaultMessage =
-        `Τα μάτια και ο εγκέφαλός σου χρειάζονται σκοτάδι.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Σήκω τώρα, πιες λίγο νερό και κοίταξε μακριά</strong> <br> από την οθόνη για να προλάβεις τη ζαλάδα.`;
-      const displayMessage = userMessage || defaultMessage;
+    const defaultMessage = `Τα μάτια και ο εγκέφαλός σου χρειάζονται σκοτάδι.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Σήκω τώρα, πιες λίγο νερό και κοίταξε μακριά</strong> <br> από την οθόνη για να προλάβεις τη ζαλάδα.`;
+    const displayMessage = userMessage || defaultMessage;
 
-      text.innerHTML = `
-        <div style="all: initial !important; display: block !important; width: 750px !important; max-width: 95vw !important; margin: 0 auto !important; text-align: center !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; line-height: 1.6 !important; color: #dfe6e9 !important;">
-          <span style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 34px !important; font-weight: bold !important; color: #2ecc71 !important; display: block !important; margin-bottom: 20px !important; text-align: center !important;">Ώρα για διάλειμμα! ⏳</span>
-          <span style="all: initial !important; display: block !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; color: #dfe6e9 !important; margin-bottom: 30px !important; padding: 0 15px !important; letter-spacing: 0.5px !important; line-height: 1.6 !important; text-align: center !important;">${displayMessage}</span>
-          <span id="chrome-break-timer" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 30px !important; font-weight: bold !important; color: #f1c40f !important; display: block !important; margin-top: 20px !important; text-align: center !important;">Υπολειπόμενος χρόνος: ${timeStr}</span>
-          <span id="chrome-break-total-time" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 20px !important; color: #b2bec3 !important; display: block !important; margin-top: 8px !important; text-align: center !important;">Συνολικός χρόνος: ${totalMins}λ.</span>
-          <button id="chrome-break-skip-btn" style="display: none; margin-top: 30px; padding: 12px 35px; font-size: 20px; font-weight: bold; color: white; background-color: #2ecc71; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; pointer-events: all;">Παράκαμψη Διαλείμματος (Skip)</button>
+    text.innerHTML = `
+      <div style="all: initial !important; display: block !important; width: 750px !important; max-width: 95vw !important; margin: 0 auto !important; text-align: center !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; line-height: 1.6 !important; color: #dfe6e9 !important;">
+        <span style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 34px !important; font-weight: bold !important; color: #2ecc71 !important; display: block !important; margin-bottom: 20px !important; text-align: center !important;">Ώρα για διάλειμμα! ⏳</span>
+        <span style="all: initial !important; display: block !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; color: #dfe6e9 !important; margin-bottom: 30px !important; padding: 0 15px !important; letter-spacing: 0.5px !important; line-height: 1.6 !important; text-align: center !important;">${displayMessage}</span>
+        <span id="chrome-break-timer" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 30px !important; font-weight: bold !important; color: #f1c40f !important; display: block !important; margin-top: 20px !important; text-align: center !important;">Υπολειπόμενος χρόνος: ${timeStr}</span>
+        <span id="chrome-break-total-time" style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 20px !important; color: #b2bec3 !important; display: block !important; margin-top: 8px !important; text-align: center !important;">Συνολικός χρόνος: ${totalStr}</span>
+        <div style="margin-top: 30px; display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;">
+          <button id="chrome-break-work-btn" style="display: ${showBoostBtn ? "inline-block" : "none"}; padding: 12px 28px; font-size: 20px; font-weight: bold; color: white; background-color: #3498db; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; pointer-events: all;">+${boostMinutesVal}λ Εργασίας</button>
+          <button id="chrome-break-skip-btn" style="display: none; padding: 12px 35px; font-size: 20px; font-weight: bold; color: white; background-color: #2ecc71; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; pointer-events: all;">Παράκαμψη Διαλείμματος</button>
         </div>
-      `;
+      </div>
+    `;
 
-      overlay.appendChild(text);
-      document.body.appendChild(overlay);
+    overlay.appendChild(text);
+    document.body.appendChild(overlay);
 
-      document.getElementById("chrome-break-skip-btn").addEventListener("click", () => {
-        chrome.runtime.sendMessage({ action: "skipBreak" });
-      });
-    },
-    [formattedTime, totalMinutes, customMsg]
-  );
+    document.getElementById("chrome-break-work-btn").addEventListener("click", () => {
+      chrome.runtime.sendMessage({ action: "addWorkTimeFromBreak" });
+    });
+
+    document.getElementById("chrome-break-skip-btn").addEventListener("click", () => {
+      chrome.runtime.sendMessage({ action: "skipBreak" });
+    });
+  }, [formattedTime, totalPretty, customMsg, boostMin, canAddWork]);
 }
 
-function updateBlackoutTimerOnAllTabs(secondsLeft, showSkip, totalSeconds, doAll) {
+function updateBlackoutTimerOnAllTabs(secondsLeft, showSkip, totalPretty, doAll) {
   const mins = Math.floor(secondsLeft / 60);
   const secs = secondsLeft % 60;
   const formattedTime = `${mins}:${secs < 10 ? "0" : ""}${secs}`;
-  const totalMinutes = Math.floor(totalSeconds / 60);
 
   chrome.tabs.query({ active: true, currentWindow: true }, (activeTabs) => {
     const activeId = activeTabs[0]?.id;
-
     getHttpTabs((tabs) => {
       for (const tab of tabs) {
         if (tab.id !== activeId && !doAll) continue;
-        inject(
-          tab.id,
-          (timeStr, shouldShow, totalMins) => {
-            const t = document.getElementById("chrome-break-timer");
-            if (t) t.innerHTML = `Υπολειπόμενος χρόνος: ${timeStr}`;
-            const tot = document.getElementById("chrome-break-total-time");
-            if (tot) tot.innerHTML = `Συνολικός χρόνος: ${totalMins}λ.`;
-            const b = document.getElementById("chrome-break-skip-btn");
-            if (b && shouldShow && b.style.display !== "inline-block") {
-              b.style.display = "inline-block";
-            }
-          },
-          [formattedTime, showSkip, totalMinutes]
-        );
+        inject(tab.id, (timeStr, shouldShow, totalStr) => {
+          const t = document.getElementById("chrome-break-timer");
+          if (t) t.innerHTML = `Υπολειπόμενος χρόνος: ${timeStr}`;
+          const tot = document.getElementById("chrome-break-total-time");
+          if (tot) tot.innerHTML = `Συνολικός χρόνος: ${totalStr}`;
+          const b = document.getElementById("chrome-break-skip-btn");
+          if (b) b.style.display = shouldShow ? "inline-block" : "none";
+        }, [formattedTime, showSkip, totalPretty]);
       }
     });
   });
