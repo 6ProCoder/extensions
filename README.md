@@ -19,14 +19,14 @@ Here is a preview of how the extension and its UI look in action:
 
 ### 🇬🇧 English Version
 <p align="center">
-  <img src="screenshots/screenshots%20(English)/status.html.png" alt="English Extension Status" width="350"/>
   <img src="screenshots/screenshots%20(English)/popup.html.png" alt="English Extension Popup" width="350"/>
+  <img src="screenshots/screenshots%20(English)/status.html.png" alt="English Extension Status" width="350"/>
 </p>
 
 ### 🇬🇷 Greek Version
 <p align="center">
-  <img src="screenshots/screenshots%20(Greek)/status.html.png" alt="Greek Extension Status" width="350"/>
   <img src="screenshots/screenshots%20(Greek)/popup.html.png" alt="Greek Extension Popup" width="350"/>
+  <img src="screenshots/screenshots%20(Greek)/status.html.png" alt="Greek Extension Status" width="350"/>
 </p>
 
 ---
