@@ -1,2 +1,8 @@
 .gitattributes export-ignore
 screenshots/ export-ignore
+
+Break-Timer-English/watchdog.spec export-ignore
+Break-Timer-English/icon.ico export-ignore
+
+Break-Timer-Greek/watchdog.spec export-ignore
+Break-Timer-Greek/icon.ico export-ignore
