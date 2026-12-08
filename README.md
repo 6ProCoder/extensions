@@ -35,8 +35,8 @@ Here is a preview of how the extension and its UI look in action:
 The default password for both the extension and the watchdog is **`12321`**. 
 
 However, for security reasons, it is highly recommended to change it:
-1. Run the `setup.bat` file inside the extension folder to set your own custom password. **The setup now also configures which browsers the watchdog monitors** (it auto-detects installed browsers and saves your choices to `settings.json`).
-2. After you change it, you can (and should) **delete the `setup.bat` file** so no one else can change your password and lock you out.
+1. Run the `SETUP.bat` file inside the extension folder to set your own custom password. **The setup now also configures which browsers the watchdog monitors** (it auto-detects installed browsers and saves your choices to `watchdog_exe/settings.json`).
+2. After you change it, you can (and should) **delete the `SETUP.bat` file** so no one else can change your password and lock you out.
 
 ---
 
@@ -51,7 +51,7 @@ This project is **100% open source**. Inside the `watchdog_exe` folder, you will
 
 * **Strict Blackout:** When break time starts, all web pages are covered with a dark overlay.
 * **Smart Media Detection:** If you are watching a video (YouTube, Netflix, etc.) or listening to music, the break is delayed until you pause.
-* **System Tray Watchdog (Python):** Includes a custom `watchdog.exe` that monitors the extension. If the browser freezes or crashes the extension, the watchdog automatically resets it or minimizes the browser to force you to rest.
+* **System Tray Watchdog (Python):** Includes a custom `watchdog.exe` (with single-instance protection) that monitors the extension. If the browser freezes or crashes the extension, the watchdog automatically resets it or minimizes the browser to force you to rest.
 * **Weekly Tracking:** Keeps a log of your total break time per day for the current week.
 * **Settings Export / Import:** Back up and restore all your user settings (timers, messages, toggles) to a local `.json` file — no cloud, no extra permissions. Perfect for moving your setup to another PC or recovering after a reinstall.
 * **Password Protection:** Prevents you from cheating and skipping your much-needed breaks.
@@ -61,24 +61,22 @@ This project is **100% open source**. Inside the `watchdog_exe` folder, you will
 
 ## 📥 How to Install (Step-by-Step)
 
-### 1. The Extension
+### 1. Initial Setup & The Extension
 1. Download or clone this repository.
-2. Open your Chromium-based browser (Chrome, Opera, Edge, Brave, etc.).
-3. Go to `chrome://extensions/` (or `opera://extensions/`).
-4. Enable **Developer Mode** (top right corner).
-5. Click **Load unpacked** and select either the `Break-Timer-English` or `Break-Timer-Greek` folder.
-6. **Run `setup.bat`:** Open the `setup.bat` file inside the extension folder. It will:
-   - Ask for your new password (and update both the extension and the watchdog).
-   - Auto-detect your installed browsers and ask which ones the watchdog should monitor, then save your choices to `watchdog_exe/settings.json`.
-
-   *(You no longer need to manually configure browsers from the watchdog GUI afterwards — it is already done. You can still open the GUI later if you want to change your selection.)*
+2. **Run `SETUP.bat`:** Open the `SETUP.bat` file inside the `Break-Timer-English` or `Break-Timer-Greek` folder. It will:
+   - Auto-detect your installed browsers and ask which ones the watchdog should monitor, saving your choices to `watchdog_exe/settings.json`.
+   - Ask for your new custom password (updating both the extension and the watchdog).
+3. Open your Chromium-based browser (Chrome, Opera, Edge, Brave, etc.).
+4. Go to `chrome://extensions/` (or `opera://extensions/`).
+5. Enable **Developer Mode** (top right corner).
+6. Click **Load unpacked** and select either the `Break-Timer-English` or `Break-Timer-Greek` folder. *(If you already loaded the extension before running `SETUP.bat`, click the **Reload** button on the extension card).*
 
 ### 2. The Watchdog (Optional but Recommended)
 The `watchdog.exe` ensures you can't bypass the timer by messing with the browser.
 1. Navigate to the `watchdog_exe` folder.
 2. Run `watchdog.exe` *(you can optionally delete `watchdog.pyw` since it's just the source code)*.
 3. The watchdog runs silently in the background. Press **`Ctrl + Alt + Shift + Q`** to open its control panel (you will need the password you set earlier).
-4. **Browser selection:** Your browsers were already configured by `setup.bat`. You only need to open **Settings** inside the control panel if you want to **change** which browser(s) the watchdog monitors later.
+4. **Browser selection:** Your browsers were already configured by `SETUP.bat`. You only need to open **Settings** inside the control panel if you want to **change** which browser(s) the watchdog monitors later.
 
 ---
 
