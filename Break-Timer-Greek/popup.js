@@ -22,6 +22,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const skipMediaCheck = document.getElementById("skipOnMediaCheck");
   const enableSkipBtnCheck = document.getElementById("enableSkipBtnCheck");
 
+  // Export / Import elements
+  const exportBtn = document.getElementById("exportBtn");
+  const importBtn = document.getElementById("importBtn");
+  const importFileInput = document.getElementById("importFileInput");
+  const importStatus = document.getElementById("importStatus");
+
   // Text templates (from HTML — emoji-safe)
   const txtStatusWork = document.getElementById("txt-status-work");
   const txtStatusBreak = document.getElementById("txt-status-break");
@@ -34,7 +40,21 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const ADULTS_MESSAGE = `Τα μάτια και ο εγκέφαλός σου χρειάζονται σκοτάδι.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Σήκω τώρα, πιες λίγο νερό και κοίταξε μακριά</strong> <br> από την οθόνη για να προλάβεις τη ζαλάδα.`;
 
-  const KIDS_MESSAGE = `Αρκετό παιχνίδι για τώρα!<br><strong style="all: initial!important? font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif!important? font-size: 24px!important? font-weight: bold!important? color: #ffffff!important?">Ώρα για διάβασμα και άνοιξε τα βιβλία σου</strong> <br> θα ξαναπαίξουμε αργότερα.`;
+  // FIX (G): replaced the broken `!important?` with proper `!important;`
+  const KIDS_MESSAGE = `Αρκετό παιχνίδι για τώρα!<br><strong style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Ώρα για διάβασμα και άνοιξε τα βιβλία σου</strong><br>θα ξαναπαίξουμε αργότερα.`;
+
+  // ── Export / Import configuration ──
+  const EXPORT_VERSION = 1;
+  const EXPORTABLE_KEYS = [
+    "userInitialWorkTime",
+    "userWorkTime",
+    "userBreakTime",
+    "workBoostMinutes",
+    "workBoostLimit",
+    "userCustomMessage",
+    "skipOnMedia",
+    "enableSkipBtn"
+  ];
 
   let lockTimeout;
 
@@ -120,6 +140,206 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // EXPORT / IMPORT
+  // ─────────────────────────────────────────────────────────────
+
+  function showImportStatus(text, color) {
+    if (!importStatus) return;
+    importStatus.style.color = color || "#555";
+    importStatus.textContent = text;
+    if (text) {
+      clearTimeout(showImportStatus._t);
+      showImportStatus._t = setTimeout(() => {
+        if (importStatus.textContent === text) importStatus.textContent = "";
+      }, 5000);
+    }
+  }
+
+  // Validate a single setting value. Returns normalized value or undefined if invalid.
+  function validateSettingValue(key, value) {
+    switch (key) {
+      case "userInitialWorkTime":
+      case "userWorkTime":
+      case "userBreakTime":
+      case "workBoostMinutes": {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 1 || n > 100000) return undefined;
+        return Math.floor(n);
+      }
+      case "workBoostLimit": {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 1000) return undefined;
+        return Math.floor(n);
+      }
+      case "userCustomMessage": {
+        if (typeof value !== "string") return undefined;
+        if (value.length > 10000) return undefined;
+        return value;
+      }
+      case "skipOnMedia":
+      case "enableSkipBtn": {
+        if (typeof value !== "boolean") return undefined;
+        return value;
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  function buildExportObject(storageData) {
+    const settings = {};
+    for (const key of EXPORTABLE_KEYS) {
+      if (storageData[key] !== undefined) {
+        const v = validateSettingValue(key, storageData[key]);
+        if (v !== undefined) settings[key] = v;
+      }
+    }
+    return {
+      version: EXPORT_VERSION,
+      exportedAt: new Date().toISOString(),
+      app: "BreakTimerStrictLoop",
+      settings
+    };
+  }
+
+  exportBtn.addEventListener("click", () => {
+    chrome.storage.local.get(EXPORTABLE_KEYS, (data) => {
+      const payload = buildExportObject(data);
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json"
+      });
+      const url = URL.createObjectURL(blob);
+
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[:.]/g, "-")
+        .replace("T", "_")
+        .slice(0, 19);
+      const filename = `break-timer-settings_${stamp}.json`;
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showImportStatus(`✅ Εξήχθη: ${filename}`, "#16a085");
+    });
+  });
+
+  importBtn.addEventListener("click", () => {
+    importFileInput.value = "";
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener("change", (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    if (file.size > 1024 * 1024) {
+      showImportStatus("❌ Το αρχείο είναι πολύ μεγάλο (max 1 MB).", "#e74c3c");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => {
+      showImportStatus("❌ Αδυναμία ανάγνωσης αρχείου.", "#e74c3c");
+    };
+    reader.onload = (e) => {
+      let parsed;
+      try {
+        parsed = JSON.parse(e.target.result);
+      } catch (err) {
+        showImportStatus("❌ Μη έγκυρο JSON.", "#e74c3c");
+        return;
+      }
+
+      // Schema validation
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        showImportStatus("❌ Μη έγκυρη δομή αρχείου.", "#e74c3c");
+        return;
+      }
+      if (parsed.version !== EXPORT_VERSION) {
+        showImportStatus(
+          `❌ Μη υποστηριζόμενη έκδοση (βρέθηκε: ${parsed.version ?? "?"}, αναμενόμενη: ${EXPORT_VERSION}).`,
+          "#e74c3c"
+        );
+        return;
+      }
+      if (!parsed.settings || typeof parsed.settings !== "object" || Array.isArray(parsed.settings)) {
+        showImportStatus("❌ Λείπει το πεδίο 'settings'.", "#e74c3c");
+        return;
+      }
+
+      // Validate each field; collect valid ones
+      const validSettings = {};
+      const skipped = [];
+      for (const key of EXPORTABLE_KEYS) {
+        if (parsed.settings[key] === undefined) {
+          skipped.push(key);
+          continue;
+        }
+        const v = validateSettingValue(key, parsed.settings[key]);
+        if (v === undefined) {
+          skipped.push(key);
+          continue;
+        }
+        validSettings[key] = v;
+      }
+
+      const validCount = Object.keys(validSettings).length;
+      if (validCount === 0) {
+        showImportStatus("❌ Κανένα έγκυρο πεδίο ρυθμίσεων.", "#e74c3c");
+        return;
+      }
+
+      chrome.storage.local.set(validSettings, () => {
+        // Refresh UI inputs
+        if (validSettings.userInitialWorkTime !== undefined) {
+          initialWorkInput.value = validSettings.userInitialWorkTime;
+        }
+        if (validSettings.userWorkTime !== undefined) {
+          workInput.value = validSettings.userWorkTime;
+        }
+        if (validSettings.userBreakTime !== undefined) {
+          breakInput.value = validSettings.userBreakTime;
+        }
+        if (validSettings.workBoostMinutes !== undefined) {
+          workBoostMinInput.value = validSettings.workBoostMinutes;
+        }
+        if (validSettings.workBoostLimit !== undefined) {
+          workBoostLimitInput.value = validSettings.workBoostLimit;
+        }
+        if (validSettings.userCustomMessage !== undefined && customMessageInput) {
+          customMessageInput.value = validSettings.userCustomMessage;
+        }
+        if (validSettings.skipOnMedia !== undefined) {
+          skipMediaCheck.checked = validSettings.skipOnMedia;
+        }
+        if (validSettings.enableSkipBtn !== undefined) {
+          enableSkipBtnCheck.checked = validSettings.enableSkipBtn;
+        }
+
+        if (skipped.length > 0) {
+          showImportStatus(
+            `✅ Εισήχθησαν ${validCount} ρυθμίσεις (${skipped.length} παραλείφθηκαν).`,
+            "#e67e22"
+          );
+        } else {
+          showImportStatus(`✅ Εισήχθησαν ${validCount} ρυθμίσεις.`, "#27ae60");
+        }
+      });
+    };
+    reader.readAsText(file, "utf-8");
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // INITIAL LOAD (unchanged)
+  // ─────────────────────────────────────────────────────────────
 
   chrome.storage.local.get(
     [

@@ -1,12 +1,1 @@
-{
-  "browsers": {
-    "chrome.exe": false,
-    "msedge.exe": false,
-    "brave.exe": false,
-    "opera.exe": false,
-    "vivaldi.exe": false,
-    "chromium.exe": false,
-    "yandex.exe": false,
-    "iron.exe": false
-  }
-}
+{"browsers":{"vivaldi.exe":false,"yandex.exe":false,"chromium.exe":false,"iron.exe":false,"brave.exe":false,"chrome.exe":true,"msedge.exe":false,"opera.exe":false}}

@@ -10,10 +10,13 @@ const ENSURE_STATUS_INTERVAL_MS = 5000;
 const MILESTONE_WARNING_SEC = 10;
 const MILESTONE_TARGETS = [15 * 60, 10 * 60, 5 * 60, 3 * 60];
 
+// FIX (J): buffer weekly log writes — flush every N seconds instead of every tick
+const WEEKLY_LOG_FLUSH_INTERVAL_SEC = 10;
+let weeklyLogBuffer = 0;
+let weeklyLogLastFlush = Date.now();
+
 let hasSiteAccess = true;
 let tickCounter = 0;
-let statusTabId = null;
-let statusWindowId = null;
 let statusWindowOpening = false;
 let lastEnsureStatusTime = 0;
 
@@ -32,6 +35,7 @@ const DEFAULTS = {
   currentState: "work",
   isStopped: false,
   isUnlocked: false,
+  hasSiteAccess: true,
   weeklyLog: {
     weekStart: 0,
     days: {}
@@ -77,6 +81,14 @@ function shouldShowWorkWarning(secondsLeft) {
   );
 }
 
+// FIX (E): track site-access state and propagate to popup/status
+function setSiteAccessState(granted) {
+  if (hasSiteAccess === granted) return;
+  hasSiteAccess = granted;
+  chrome.storage.local.set({ hasSiteAccess: granted });
+  chrome.runtime.sendMessage({ action: "siteAccessChanged", granted }).catch(() => {});
+}
+
 // ─────────────────────────────────────────────────────────────
 // STATUS WINDOW — CHECK BEFORE OPENING
 // ─────────────────────────────────────────────────────────────
@@ -91,8 +103,6 @@ function openStatusTab() {
       if (win.type !== "popup") continue;
       for (const tab of win.tabs || []) {
         if (tab.url && tab.url.startsWith(statusUrl)) {
-          statusWindowId = win.id;
-          statusTabId = tab.id;
           statusWindowOpening = false;
           return;
         }
@@ -109,11 +119,7 @@ function openStatusTab() {
         top: 50,
         left: 50
       },
-      (win) => {
-        if (win) {
-          statusWindowId = win.id;
-          statusTabId = win.tabs?.[0]?.id;
-        }
+      () => {
         statusWindowOpening = false;
       }
     );
@@ -132,8 +138,6 @@ function ensureStatusTab() {
       if (win.type !== "popup") continue;
       for (const tab of win.tabs || []) {
         if (tab.url && tab.url.startsWith(statusUrl)) {
-          statusWindowId = win.id;
-          statusTabId = tab.id;
           return;
         }
       }
@@ -151,6 +155,7 @@ function ensureStatusTabForce() {
 // CLOSE STATUS WINDOW BEFORE RELOAD
 // ─────────────────────────────────────────────────────────────
 function closeStatusWindowThenReload() {
+  flushWeeklyLog();
   const statusUrl = chrome.runtime.getURL(STATUS_URL_PART);
 
   chrome.windows.getAll({ populate: true }, (windows) => {
@@ -183,7 +188,7 @@ function closeStatusWindowThenReload() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// WEEKLY LOG
+// WEEKLY LOG (with buffering — FIX J)
 // ─────────────────────────────────────────────────────────────
 function todayKey() {
   const d = new Date();
@@ -193,16 +198,34 @@ function todayKey() {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function addWeeklyLog(seconds) {
+function bufferWeeklyLog(seconds) {
+  weeklyLogBuffer += seconds;
+  const now = Date.now();
+  if (now - weeklyLogLastFlush >= WEEKLY_LOG_FLUSH_INTERVAL_SEC * 1000) {
+    flushWeeklyLog();
+  }
+}
+
+function flushWeeklyLog() {
+  if (weeklyLogBuffer <= 0) {
+    weeklyLogLastFlush = Date.now();
+    return;
+  }
+  const toAdd = weeklyLogBuffer;
+  weeklyLogBuffer = 0;
+  weeklyLogLastFlush = Date.now();
+
   chrome.storage.local.get(["weeklyLog"], (res) => {
     const log = res.weeklyLog || { weekStart: Date.now(), days: {} };
     const key = todayKey();
-    log.days[key] = (log.days[key] || 0) + seconds;
+    log.days[key] = (log.days[key] || 0) + toAdd;
     chrome.storage.local.set({ weeklyLog: log });
   });
 }
 
 function resetWeeklyLog() {
+  weeklyLogBuffer = 0;
+  weeklyLogLastFlush = Date.now();
   chrome.storage.local.set({
     weeklyLog: { weekStart: Date.now(), days: {} }
   });
@@ -293,6 +316,8 @@ chrome.runtime.onMessage.addListener((message) => {
   } else if (message.action === "skipBreak") {
     chrome.storage.local.get(["workTime"], (res) => {
       const w = res.workTime || 20;
+      // FIX (F): clear any preview overlay before switching state
+      removePreviewFromAllTabs();
       removeBlackoutAndWarningFromAllTabs();
       chrome.storage.local.set(
         { currentState: "work", timeLeft: w * 60 },
@@ -312,6 +337,8 @@ chrome.runtime.onMessage.addListener((message) => {
         const nextUsed = boostUsed + 1;
         const workSeconds = boostMin * 60;
 
+        // FIX (F): clear preview overlay too
+        removePreviewFromAllTabs();
         removeBlackoutAndWarningFromAllTabs();
         chrome.storage.local.set(
           { currentState: "work", timeLeft: workSeconds, workBoostUsed: nextUsed },
@@ -320,6 +347,8 @@ chrome.runtime.onMessage.addListener((message) => {
       }
     );
   } else if (message.action === "previewBlackout") {
+    // FIX (F): ensure only ONE preview overlay exists — remove previous first
+    removePreviewFromAllTabs();
     chrome.storage.local.get(["timeLeft", "breakTime", "totalSeconds", "userCustomMessage"], (res) => {
       const previewMsg = message.customMessage !== undefined ? message.customMessage : (res.userCustomMessage || "");
       const previewSeconds = res.currentState === "break" && res.timeLeft > 0 ? res.timeLeft : ((res.breakTime || 15) * 60);
@@ -333,9 +362,11 @@ chrome.runtime.onMessage.addListener((message) => {
           inject(tab.id, (tStr, totStr, msgText) => {
             const existing = document.getElementById("chrome-break-overlay");
             if (existing) existing.remove();
+            const existingPreview = document.getElementById("chrome-break-preview-overlay");
+            if (existingPreview) existingPreview.remove();
 
             const overlay = document.createElement("div");
-            overlay.id = "chrome-break-overlay";
+            overlay.id = "chrome-break-preview-overlay";
             Object.assign(overlay.style, {
               position: "fixed", top: "0", left: "0", width: "100vw", height: "100vh",
               backgroundColor: "black", zIndex: "99999998", pointerEvents: "all"
@@ -368,7 +399,7 @@ chrome.runtime.onMessage.addListener((message) => {
             document.body.appendChild(overlay);
 
             document.getElementById("chrome-break-preview-close-btn").addEventListener("click", () => {
-              const o = document.getElementById("chrome-break-overlay");
+              const o = document.getElementById("chrome-break-preview-overlay");
               if (o) o.remove();
             });
           }, [timeStr, totalPretty, previewMsg]);
@@ -419,7 +450,9 @@ function startTimer() {
 
 function stopTimer() {
   chrome.alarms.clear(ALARM_NAME);
+  flushWeeklyLog();
   chrome.storage.local.set({ isStopped: true, timeLeft: 0 }, () => {
+    removePreviewFromAllTabs();
     removeBlackoutAndWarningFromAllTabs();
     sendMessageToPopup(0, "work", true);
   });
@@ -453,7 +486,8 @@ function tick() {
       const skipEnabled = res.enableSkipBtn !== false;
       let currentLeft = timeLeft - 1;
 
-      addWeeklyLog(1);
+      // FIX (J): buffered instead of immediate write every tick
+      bufferWeeklyLog(1);
 
       if (currentLeft <= 0) {
         if (currentState === "work") {
@@ -476,6 +510,8 @@ function tick() {
             });
           }
         } else {
+          // FIX (F): clear preview overlay too when break ends naturally
+          removePreviewFromAllTabs();
           removeBlackoutAndWarningFromAllTabs();
           chrome.storage.local.set(
             { currentState: "work", timeLeft: workTime * 60, totalSeconds: totalSecs },
@@ -573,6 +609,8 @@ function removeWarningFromAllTabs() {
 // BLACKOUT
 // ─────────────────────────────────────────────────────────────
 function goToBreak(breakDuration) {
+  // FIX (F): clear any active preview before showing real blackout
+  removePreviewFromAllTabs();
   chrome.storage.local.set({ currentState: "break", timeLeft: breakDuration }, () => {
     removeWarningFromAllTabs();
     applyBlackoutToAllTabs(breakDuration);
@@ -687,14 +725,26 @@ function removeBlackoutAndWarningFromAllTabs() {
   });
 }
 
+// FIX (F): dedicated preview cleanup — separate from blackout to avoid removing both
+function removePreviewFromAllTabs() {
+  getHttpTabs((tabs) => {
+    for (const tab of tabs) {
+      inject(tab.id, () => {
+        const p = document.getElementById("chrome-break-preview-overlay");
+        if (p) p.remove();
+      });
+    }
+  });
+}
+
 // ─────────────────────────────────────────────────────────────
-// BreakGuard: site-access guard
+// BreakGuard: site-access guard (FIX E)
 // ─────────────────────────────────────────────────────────────
 const SITE_ORIGINS = ["http://*/*", "https://*/*"];
 function refreshSiteAccess() {
   chrome.permissions.contains({ origins: SITE_ORIGINS }, (granted) => {
     void chrome.runtime.lastError;
-    hasSiteAccess = !!granted;
+    setSiteAccessState(!!granted);
   });
 }
 refreshSiteAccess();

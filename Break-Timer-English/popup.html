@@ -19,7 +19,7 @@
       color: #2c3e50;
     }
 
-    /* Password Section */
+    /* Lock / Password Section */
     #passwordSection {
       background: #fff;
       border: 1px solid #ebd3d3;
@@ -78,7 +78,7 @@
       margin-top: 5px;
     }
 
-    /* Forms and Inputs */
+    /* Forms and Data Input */
     .input-group {
       margin-bottom: 10px;
       display: flex;
@@ -214,6 +214,44 @@
       justify-content: space-between;
       margin-top: 15px;
     }
+
+    /* ─── Export / Import Row ─── */
+    .export-import-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .io-btn {
+      flex: 1;
+      padding: 8px 6px;
+      font-size: 0.85rem;
+      color: white;
+      border-radius: 4px;
+    }
+
+    #exportBtn {
+      background: #16a085;
+    }
+    #exportBtn:hover {
+      background: #138d75;
+    }
+
+    #importBtn {
+      background: #8e44ad;
+    }
+    #importBtn:hover {
+      background: #7d3c98;
+    }
+
+    #importStatus {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      text-align: center;
+      min-height: 1em;
+      font-weight: bold;
+    }
   </style>
 </head>
 <body>
@@ -222,7 +260,7 @@
 
   <!-- 🔒 Password Section -->
   <div id="passwordSection">
-    <p style="margin: 0 0 8px 0; font-size: 0.9rem; font-weight: bold;">The UI is locked</p>
+    <p style="margin: 0 0 8px 0; font-size: 0.9rem; font-weight: bold;">UI is locked</p>
     <input type="password" id="adminPassword" placeholder="Password...">
     <button id="unlockBtn">Unlock</button>
   </div>
@@ -234,27 +272,27 @@
     <div class="display-container">
       <div id="statusDisplay">Stopped</div>
       <div id="timerDisplay">00:00</div>
-      <div id="totalTimeDisplay">Total time: 0m</div>
+      <div id="totalTimeDisplay">Total time: 0s</div>
     </div>
 
     <!-- Time & Message Settings -->
     <div class="input-group">
-      <label for="initialWorkTimeInput">Initial Time (m):</label>
+      <label for="initialWorkTimeInput">Initial Time (min):</label>
       <input type="number" id="initialWorkTimeInput" value="60" min="1">
     </div>
 
     <div class="input-group">
-      <label for="workTimeInput">Work (m):</label>
+      <label for="workTimeInput">Work (min):</label>
       <input type="number" id="workTimeInput" value="20" min="1">
     </div>
 
     <div class="input-group">
-      <label for="breakTimeInput">Break (m):</label>
+      <label for="breakTimeInput">Break (min):</label>
       <input type="number" id="breakTimeInput" value="15" min="1">
     </div>
 
     <div class="input-group">
-      <label for="workBoostMinInput">Work Boost (m):</label>
+      <label for="workBoostMinInput">Work Boost (min):</label>
       <input type="number" id="workBoostMinInput" value="5" min="1">
     </div>
 
@@ -278,7 +316,7 @@
     <!-- Checkboxes -->
     <div class="checkbox-group">
       <label>
-        <input type="checkbox" id="skipOnMediaCheck"> Skip when Media is playing
+        <input type="checkbox" id="skipOnMediaCheck"> Skip when media is playing
       </label>
     </div>
 
@@ -288,13 +326,21 @@
       </label>
     </div>
 
-    <!-- Start/Stop Buttons -->
+    <!-- Start/Stop -->
     <div class="action-buttons">
       <button id="startBtn">Start</button>
       <button id="stopBtn">Stop</button>
     </div>
 
-    <!-- Manual Lock Button -->
+    <!-- ─── Export / Import Settings ─── -->
+    <div class="export-import-row">
+      <button id="exportBtn" class="io-btn" title="Save settings to a .json file">⬇️ Export</button>
+      <button id="importBtn" class="io-btn" title="Load settings from a .json file">⬆️ Import</button>
+    </div>
+    <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
+    <div id="importStatus"></div>
+
+    <!-- Manual Lock -->
     <button id="manualLockBtn">🔒 Lock UI</button>
 
   </div>

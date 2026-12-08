@@ -214,6 +214,44 @@
       justify-content: space-between;
       margin-top: 15px;
     }
+
+    /* ─── Export / Import Row ─── */
+    .export-import-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .io-btn {
+      flex: 1;
+      padding: 8px 6px;
+      font-size: 0.85rem;
+      color: white;
+      border-radius: 4px;
+    }
+
+    #exportBtn {
+      background: #16a085;
+    }
+    #exportBtn:hover {
+      background: #138d75;
+    }
+
+    #importBtn {
+      background: #8e44ad;
+    }
+    #importBtn:hover {
+      background: #7d3c98;
+    }
+
+    #importStatus {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      text-align: center;
+      min-height: 1em;
+      font-weight: bold;
+    }
   </style>
 </head>
 <body>
@@ -293,6 +331,14 @@
       <button id="startBtn">Έναρξη</button>
       <button id="stopBtn">Διακοπή</button>
     </div>
+
+    <!-- ─── Export / Import Ρυθμίσεων ─── -->
+    <div class="export-import-row">
+      <button id="exportBtn" class="io-btn" title="Αποθήκευση ρυθμίσεων σε αρχείο .json">⬇️ Export</button>
+      <button id="importBtn" class="io-btn" title="Φόρτωση ρυθμίσεων από αρχείο .json">⬆️ Import</button>
+    </div>
+    <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
+    <div id="importStatus"></div>
 
     <!-- Κουμπί Χειροκίνητου Κλειδώματος -->
     <button id="manualLockBtn">🔒 Κλείδωμα UI</button>

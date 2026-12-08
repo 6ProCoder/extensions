@@ -37,7 +37,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 # ────────────────────────────── TEST vs PRODUCTION ─────────────────────
 IS_PYW = sys.argv[0].lower().endswith(".pyw") or sys.argv[0].lower().endswith(".exe")
@@ -71,18 +71,36 @@ RESET_ATTEMPTS_MAX = 2
 
 # ────────────────────────────── PASSWORD ───────────────────────────────
 DEFAULT_PASSWORD_HASH = hashlib.sha256("12321".encode()).hexdigest()
+USING_DEFAULT_PASSWORD = False
+
+def _log_early(msg: str) -> None:
+    """Log helper usable before `log()` is defined / STATE exists."""
+    line = f"[{time.strftime('%H:%M:%S')}] {msg}"
+    if VERBOSE:
+        print(line, flush=True)
+    if ENABLE_LOG_FILE:
+        try:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except Exception:
+            pass
 
 def load_password_hash() -> str:
+    global USING_DEFAULT_PASSWORD
     if os.path.exists(PASSWORD_FILE):
         try:
             with open(PASSWORD_FILE, "r", encoding="utf-8") as f:
                 h = f.read().strip()
             if len(h) == 64:
+                USING_DEFAULT_PASSWORD = False
                 return h
-        except Exception:
-            pass
+            _log_early(f"⚠️ password.hash has invalid length ({len(h)}), using default")
+        except Exception as e:
+            _log_early(f"⚠️ Could not read password.hash: {e}")
+    USING_DEFAULT_PASSWORD = True
     return DEFAULT_PASSWORD_HASH
 
+# ── CRITICAL: actually load the hash at startup (this was missing) ──
 PASSWORD_HASH = load_password_hash()
 
 # ────────────────────────────── DEFAULT HOTKEYS ────────────────────────
@@ -167,6 +185,12 @@ user32.RegisterHotKey.argtypes = [wt.HWND, ctypes.c_int, wt.UINT, wt.UINT]
 user32.UnregisterHotKey.argtypes = [wt.HWND, ctypes.c_int]
 user32.PeekMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT, wt.UINT]
 user32.PostThreadMessageW.argtypes = [wt.DWORD, wt.UINT, wt.WPARAM, wt.LPARAM]
+user32.GetMessageW.argtypes = [ctypes.POINTER(wt.MSG), wt.HWND, wt.UINT, wt.UINT]
+user32.GetMessageW.restype = wt.BOOL
+user32.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
+user32.GetWindowThreadProcessId.restype = wt.DWORD
+user32.BringWindowToTop.argtypes = [wt.HWND]
+user32.SetFocus.argtypes = [wt.HWND]
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 kernel32.OpenProcess.restype = wt.HANDLE
@@ -176,9 +200,13 @@ kernel32.QueryFullProcessImageNameW.argtypes = [
     wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)
 ]
 kernel32.GetCurrentThreadId.restype = wt.DWORD
+kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, wt.BOOL, wt.LPCWSTR]
+kernel32.CreateMutexW.restype = wt.HANDLE
+kernel32.GetLastError.restype = wt.DWORD
 
 SW_MINIMIZE = 6
 SW_SHOW = 5
+ERROR_ALREADY_EXISTS = 183
 
 # ────────────────────────────── GLOBAL STATE ───────────────────────────
 STATE = {
@@ -196,12 +224,13 @@ STATE = {
     "gave_up": False,
     "hotkeys": dict(DEFAULT_HOTKEYS),
     "hotkey_ids": {},
-    "hotkey_registered": {},
     "hotkey_thread_id": 0,
     "browsers": dict(DEFAULT_BROWSERS),
 }
 
 STATE_LOCK = threading.Lock()
+HOTKEY_READY = threading.Event()
+MUTEX_HANDLE = None
 
 # ────────────────────────────── HELPERS ────────────────────────────────
 def log(msg: str, verbose_only: bool = False) -> None:
@@ -212,10 +241,8 @@ def log(msg: str, verbose_only: bool = False) -> None:
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
     if VERBOSE:
         print(line, flush=True)
-    
     if not ENABLE_LOG_FILE:
         return
-    
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as f:
             f.write(line + "\n")
@@ -253,8 +280,14 @@ def load_settings_from_file() -> dict:
     if not os.path.exists(SETTINGS_FILE):
         return dict(DEFAULT_BROWSERS)
     try:
-        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        # Read as bytes first and strip BOM explicitly — works regardless of
+        # whether the file was written by PowerShell (UTF-8 BOM) or Python (no BOM).
+        with open(SETTINGS_FILE, "rb") as f:
+            raw = f.read()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+        text = raw.decode("utf-8")
+        data = json.loads(text)
         result = dict(DEFAULT_BROWSERS)
         if "browsers" in data and isinstance(data["browsers"], dict):
             for k in DEFAULT_BROWSERS:
@@ -316,7 +349,6 @@ def is_any_browser_process_running() -> bool:
                 continue
             name = line.split('"')[1].lower()
             running.add(name)
-        
         active_browsers = get_active_browsers()
         for proc in active_browsers:
             if proc in running:
@@ -336,11 +368,9 @@ def find_break_timer_window():
         nonlocal result
         if not user32.IsWindowVisible(hwnd):
             return True
-        
         pname = process_name_of_window(hwnd)
         if pname not in active_browsers:
             return True
-
         title = get_window_title(hwnd)
         if not title:
             return True
@@ -360,11 +390,9 @@ def is_stopped_window() -> bool:
     def cb(hwnd, _):
         if not user32.IsWindowVisible(hwnd):
             return True
-        
         pname = process_name_of_window(hwnd)
         if pname not in active_browsers:
             return True
-
         title = get_window_title(hwnd)
         if not title:
             return True
@@ -375,22 +403,6 @@ def is_stopped_window() -> bool:
 
     user32.EnumWindows(WNDENUMPROC(cb), 0)
     return result[0]
-
-def list_all_browser_windows():
-    result = []
-    active_browsers = get_active_browsers()
-
-    def cb(hwnd, _):
-        if not user32.IsWindowVisible(hwnd):
-            return True
-        pname = process_name_of_window(hwnd)
-        if pname in active_browsers:
-            title = get_window_title(hwnd)
-            result.append(f"   [{pname}] {title[:80]}")
-        return True
-
-    user32.EnumWindows(WNDENUMPROC(cb), 0)
-    return result
 
 def minimize_chromium_windows() -> int:
     count = 0
@@ -413,10 +425,10 @@ def minimize_chromium_windows() -> int:
     user32.EnumWindows(WNDENUMPROC(cb), 0)
     return count
 
-def send_reset_hotkey():
+def send_reset_hotkey() -> bool:
     with STATE_LOCK:
         hotkey_text = STATE["hotkeys"].get("reset_hotkey", "Ctrl+Shift+9")
-    
+
     parts = hotkey_text.split("+")
     sendkey_str = ""
     for p in parts:
@@ -431,10 +443,19 @@ def send_reset_hotkey():
             sendkey_str += p.lower()
 
     cmd = f"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{sendkey_str}')"
-    subprocess.run(
-        ["powershell", "-NoProfile", "-Command", cmd],
-        creationflags=subprocess.CREATE_NO_WINDOW
-    )
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", cmd],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            log(f"   ⚠️ PowerShell SendKeys failed (rc={result.returncode})", verbose_only=True)
+            return False
+        return True
+    except Exception as e:
+        log(f"   ⚠️ SendKeys exception: {e}", verbose_only=True)
+        return False
 
 def bring_browser_foreground() -> bool:
     fg = user32.GetForegroundWindow()
@@ -457,8 +478,20 @@ def bring_browser_foreground() -> bool:
     if target:
         pname = process_name_of_window(target)
         log(f"   Bringing forward: {pname}", verbose_only=True)
-        user32.ShowWindow(target, SW_SHOW)
-        user32.SetForegroundWindow(target)
+        try:
+            cur_tid = kernel32.GetCurrentThreadId()
+            target_tid = user32.GetWindowThreadProcessId(target, None)
+            if target_tid and target_tid != cur_tid:
+                user32.AttachThreadInput(cur_tid, target_tid, True)
+                user32.BringWindowToTop(target)
+                user32.SetForegroundWindow(target)
+                user32.SetFocus(target)
+                user32.AttachThreadInput(cur_tid, target_tid, False)
+            else:
+                user32.ShowWindow(target, SW_SHOW)
+                user32.SetForegroundWindow(target)
+        except Exception as e:
+            log(f"   ⚠️ Foreground exception: {e}", verbose_only=True)
         time.sleep(0.25)
         return True
     log("   No browser window found", verbose_only=True)
@@ -469,9 +502,10 @@ def trigger_reset():
     if not bring_browser_foreground():
         log("   ⚠️ No browser for reset", verbose_only=True)
         return False
-    send_reset_hotkey()
-    log(f"   Reset hotkey sent", verbose_only=True)
-    return True
+    if send_reset_hotkey():
+        log("   Reset hotkey sent", verbose_only=True)
+        return True
+    return False
 
 # ────────────────────────────── HOTKEY REGISTRATION ────────────────────
 def register_all_hotkeys() -> dict:
@@ -483,9 +517,10 @@ def register_all_hotkeys() -> dict:
             pass
     STATE["hotkey_ids"] = {}
 
-    hotkeys = STATE["hotkeys"]
-    next_id = 100
+    with STATE_LOCK:
+        hotkeys = dict(STATE["hotkeys"])
 
+    next_id = 100
     for name, hk_text in hotkeys.items():
         if name == "reset_hotkey":
             continue
@@ -506,7 +541,6 @@ def register_all_hotkeys() -> dict:
             results[name] = False
             log(f"⚠️ Failed to register {name} = {hk_text} (conflict?)")
 
-    STATE["hotkey_registered"] = results
     return results
 
 # ────────────────────────────── WATCHDOG THREAD ────────────────────────
@@ -520,7 +554,6 @@ def watchdog_loop():
     reset_attempts = 0
     last_reset_time = 0.0
     in_reset_mode = False
-    gave_up = False
     tick_count = 0
 
     while True:
@@ -547,7 +580,7 @@ def watchdog_loop():
         try:
             now = time.time()
 
-            # Βήμα 1: Έλεγχος αν τρέχει επιλεγμένος browser
+            # Step 1: check if a selected browser is running
             if not is_any_browser_process_running():
                 with STATE_LOCK:
                     STATE["last_timer"] = "(browser closed)"
@@ -556,29 +589,26 @@ def watchdog_loop():
                     STATE["gave_up"] = False
                 reset_attempts = 0
                 in_reset_mode = False
-                gave_up = False
                 last_change_wall = now
                 log("🚫 No browser running — skipping", verbose_only=True)
                 time.sleep(CHECK_INTERVAL_SEC)
                 continue
 
-            # Βήμα 2: Έλεγχος αν είναι στο "Stopped"
+            # Step 2: check if extension is "Stopped"
             if is_stopped_window():
                 with STATE_LOCK:
                     STATE["last_timer"] = "⏸️ Stopped"
                     STATE["idle"] = 0
+                    STATE["gave_up"] = False
                 reset_attempts = 0
                 in_reset_mode = False
-                gave_up = False
-                with STATE_LOCK:
-                    STATE["gave_up"] = False
                 last_change_wall = now
                 log("⏸️  Extension in 'Stopped' state — ignoring", verbose_only=True)
                 time.sleep(CHECK_INTERVAL_SEC)
                 continue
 
-            # Βήμα 3: Αναζήτηση του timer window
-            found, timer_str, full_title = find_break_timer_window()
+            # Step 3: search for the timer window
+            found, timer_str, _ = find_break_timer_window()
 
             with STATE_LOCK:
                 STATE["last_check"] = time.strftime("%H:%M:%S")
@@ -592,7 +622,6 @@ def watchdog_loop():
                         log("   ✅ Recovered after reset!")
                     in_reset_mode = False
                     reset_attempts = 0
-                    gave_up = False
                     with STATE_LOCK:
                         STATE["last_timer"] = timer_str
                         STATE["idle"] = 0
@@ -652,7 +681,6 @@ def watchdog_loop():
                                     gave_up = True
                                     last_change_wall = now
             else:
-                # Ο browser είναι ανοιχτός, αλλά ΔΕΝ βρέθηκε το παράθυρο της επέκτασης
                 idle = now - last_change_wall
                 with STATE_LOCK:
                     STATE["last_timer"] = "(not found)"
@@ -712,6 +740,7 @@ def watchdog_loop():
 class WatchdogGUI:
     def __init__(self, root):
         self.root = root
+        self._alive = True
         self.root.title("Break Timer Watchdog")
         self.root.geometry("480x500")
         self.root.resizable(False, False)
@@ -762,6 +791,28 @@ class WatchdogGUI:
             bg="#f0f0f0", fg="#27ae60"
         )
         self.status_label.pack(pady=(0, 10))
+
+        # W8: warning if default password is in use
+        if USING_DEFAULT_PASSWORD:
+            pw_warn = tk.Frame(status_frame, bg="#fff3cd", padx=8, pady=6)
+            pw_warn.pack(fill="x", pady=(0, 8))
+            tk.Label(
+                pw_warn,
+                text="⚠️ Default password in use — run SETUP.bat",
+                bg="#fff3cd", fg="#856404", font=("Segoe UI", 9, "bold")
+            ).pack()
+
+        # W9: warning if no browser is selected
+        with STATE_LOCK:
+            _no_browsers = not any(STATE["browsers"].values())
+        if _no_browsers:
+            nb_warn = tk.Frame(status_frame, bg="#f8d7da", padx=8, pady=6)
+            nb_warn.pack(fill="x", pady=(0, 8))
+            tk.Label(
+                nb_warn,
+                text="⚠️ No browsers selected — watchdog inactive",
+                bg="#f8d7da", fg="#721c24", font=("Segoe UI", 9, "bold")
+            ).pack()
 
         info_frame = tk.Frame(status_frame, bg="#f0f0f0")
         info_frame.pack(fill="x", pady=5)
@@ -822,23 +873,29 @@ class WatchdogGUI:
         )
         self.close_btn.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-        # ── ΝΕΟ: Πλαίσιο προειδοποίησης για την επέκταση ──
-        warn_box = tk.Frame(status_frame, bg="#fdf2e9", padx=10, pady=10, relief="ridge", bd=1)
-        warn_box.pack(fill="both", expand=True, pady=(15, 0))
-        
-        tk.Label(warn_box, text="⚠️ DO NOT TOUCH THE EXTENSION", font=("Segoe UI", 10, "bold"), bg="#fdf2e9", fg="#c0392b").pack(anchor="w")
-        
+        # ── Main warning box (hidden when W8/W9 is active) ──
+        self.warn_box = tk.Frame(status_frame, bg="#fdf2e9", padx=10, pady=10, relief="ridge", bd=1)
+
+        tk.Label(self.warn_box, text="⚠️ DO NOT TOUCH THE EXTENSION", font=("Segoe UI", 10, "bold"), bg="#fdf2e9", fg="#c0392b").pack(anchor="w")
+
         warn_text = (
             "Please do not delete, disable, or modify the browser extension.\n"
             "If you do, the watchdog will think it is frozen and will\n"
             "automatically minimize your browser to protect your break time."
         )
-        
         tk.Label(
-            warn_box, text=warn_text, 
-            font=("Segoe UI", 8), bg="#fdf2e9", fg="#555", 
+            self.warn_box, text=warn_text,
+            font=("Segoe UI", 8), bg="#fdf2e9", fg="#555",
             justify="left", wraplength=400
         ).pack(anchor="w", pady=(5, 0))
+
+        # Show the warn_box immediately ONLY if no config warning (W8/W9) is active.
+        # Otherwise leave it unpacked — update_display() will show it later when fixed.
+        if not (USING_DEFAULT_PASSWORD or _no_browsers):
+            self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
+            self._warn_box_visible = True
+        else:
+            self._warn_box_visible = False
 
     def _build_hotkeys_tab(self):
         frame = tk.Frame(self.tab_hotkeys, bg="#f0f0f0", padx=15, pady=15)
@@ -866,7 +923,9 @@ class WatchdogGUI:
             row = tk.Frame(frame, bg="#f0f0f0")
             row.pack(fill="x", pady=6)
             tk.Label(row, text=label_text, bg="#f0f0f0", font=("Segoe UI", 10), width=18, anchor="w").pack(side="left")
-            var = tk.StringVar(value=STATE["hotkeys"].get(key, ""))
+            with STATE_LOCK:
+                _hv = STATE["hotkeys"].get(key, "")
+            var = tk.StringVar(value=_hv)
             self.hotkey_vars[key] = var
             entry = tk.Entry(row, textvariable=var, font=("Segoe UI", 10))
             entry.pack(side="left", fill="x", expand=True)
@@ -910,7 +969,6 @@ class WatchdogGUI:
             font=("Segoe UI", 9), bg="#f0f0f0", fg="#666", justify="left", wraplength=440
         ).pack(anchor="w", pady=(0, 15))
 
-        # ── Grid για 4 στήλες (2 σειρές) ──
         browsers_grid = tk.Frame(frame, bg="#f0f0f0")
         browsers_grid.pack(anchor="w", fill="x", pady=(0, 10))
 
@@ -920,7 +978,9 @@ class WatchdogGUI:
             row = i % 2
             col = i // 2
 
-            var = tk.BooleanVar(value=STATE["browsers"].get(proc, True))
+            with STATE_LOCK:
+                _bv = STATE["browsers"].get(proc, True)
+            var = tk.BooleanVar(value=_bv)
             self.browser_vars[proc] = var
             cb = tk.Checkbutton(
                 browsers_grid, text=proc.replace(".exe", "").capitalize(), variable=var,
@@ -928,7 +988,6 @@ class WatchdogGUI:
             )
             cb.grid(row=row, column=col, sticky="w", padx=5, pady=2)
 
-        # ── Κουμπιά Select All / Unselect All ──
         btn_select_row = tk.Frame(frame, bg="#f0f0f0")
         btn_select_row.pack(fill="x", pady=(5, 5))
 
@@ -985,14 +1044,15 @@ class WatchdogGUI:
                 self.hotkey_status_label.config(text=f"❌ {key}: empty", fg="#e74c3c")
                 return
             parsed = parse_hotkey(text)
-            if parsed is None and key != "reset_hotkey":
+            if parsed is None:
                 self.hotkey_status_label.config(text=f"❌ {key}: invalid format", fg="#e74c3c")
                 return
             new_hotkeys[key] = text
 
         seen = {}
         for key, text in new_hotkeys.items():
-            if key == "reset_hotkey": continue
+            if key == "reset_hotkey":
+                continue
             normalized = text.upper().replace(" ", "")
             if normalized in seen:
                 self.hotkey_status_label.config(text=f"❌ Conflict: {key} and {seen[normalized]}", fg="#e74c3c")
@@ -1003,14 +1063,31 @@ class WatchdogGUI:
             STATE["hotkeys"] = new_hotkeys
             tid = STATE.get("hotkey_thread_id")
 
+        if not HOTKEY_READY.wait(timeout=3.0):
+            self.hotkey_status_label.config(text="⚠️ Hotkey thread not ready", fg="#e67e22")
+            return
+
         if tid:
             user32.PostThreadMessageW(tid, WM_APP_REREGISTER, 0, 0)
-            self.hotkey_status_label.config(text="✅ Hotkeys applied", fg="#27ae60")
+            self.root.after(300, self._check_hotkey_result)
         else:
             self.hotkey_status_label.config(text="⚠️ Hotkey thread not ready", fg="#e67e22")
 
         save_hotkeys_to_file(new_hotkeys)
         self.hotkey_password_entry.delete(0, tk.END)
+
+    def _check_hotkey_result(self):
+        with STATE_LOCK:
+            ids = dict(STATE["hotkey_ids"])
+        expected = {"toggle_gui", "manual_reset", "verbose_mode"}
+        failed = [n for n in expected if n not in ids]
+        if failed:
+            self.hotkey_status_label.config(
+                text=f"⚠️ Applied, but failed: {', '.join(failed)} (conflict?)",
+                fg="#e67e22"
+            )
+        else:
+            self.hotkey_status_label.config(text="✅ Hotkeys applied", fg="#27ae60")
 
     def on_reset_hotkeys(self):
         for key, var in self.hotkey_vars.items():
@@ -1053,38 +1130,53 @@ class WatchdogGUI:
             self.root.withdraw()
 
     def update_display(self):
-        with STATE_LOCK:
-            running = STATE["running"]
-            paused = STATE["paused"]
-            minimized = STATE["minimized"]
-            last_check = STATE["last_check"]
-            last_timer = STATE["last_timer"]
-            idle = STATE["idle"]
-            gave_up = STATE["gave_up"]
+        if not self._alive:
+            return
+        try:
+            with STATE_LOCK:
+                running = STATE["running"]
+                paused = STATE["paused"]
+                minimized = STATE["minimized"]
+                last_check = STATE["last_check"]
+                last_timer = STATE["last_timer"]
+                idle = STATE["idle"]
+                gave_up = STATE["gave_up"]
+                _no_browsers = not any(STATE["browsers"].values())
 
-        if not running:
-            self.status_label.config(text="⏹️ Stopped", fg="#888")
-        elif paused:
-            self.status_label.config(text="⏸️ Paused", fg="#f39c12")
-        elif gave_up:
-            self.status_label.config(text="⚠️ Minimized (minimize only)", fg="#e74c3c")
-        elif minimized:
-            self.status_label.config(text="⚠️ Minimized", fg="#e74c3c")
-        else:
-            self.status_label.config(text="✅ Running", fg="#27ae60")
+            if not running:
+                self.status_label.config(text="⏹️ Stopped", fg="#888")
+            elif paused:
+                self.status_label.config(text="⏸️ Paused", fg="#f39c12")
+            elif gave_up:
+                self.status_label.config(text="⚠️ Minimized (minimize only)", fg="#e74c3c")
+            elif minimized:
+                self.status_label.config(text="⚠️ Minimized", fg="#e74c3c")
+            else:
+                self.status_label.config(text="✅ Running", fg="#27ae60")
 
-        self.last_check_label.config(text=last_check or "—")
-        self.timer_label.config(text=last_timer or "—")
-        self.idle_label.config(text=f"{idle:.1f}s / {STALE_LIMIT_SEC}s")
+            self.last_check_label.config(text=last_check or "—")
+            self.timer_label.config(text=last_timer or "—")
+            self.idle_label.config(text=f"{idle:.1f}s / {STALE_LIMIT_SEC}s")
 
-        if minimized and not self._warning_visible:
-            self.warning_frame.pack(fill="x", pady=10)
-            self._warning_visible = True
-        elif not minimized and self._warning_visible:
-            self.warning_frame.pack_forget()
-            self._warning_visible = False
+            if minimized and not self._warning_visible:
+                self.warning_frame.pack(fill="x", pady=10)
+                self._warning_visible = True
+            elif not minimized and self._warning_visible:
+                self.warning_frame.pack_forget()
+                self._warning_visible = False
 
-        self.root.after(200, self.update_display)
+            # ── Hide warn_box when any config warning (W8/W9) is active ──
+            should_hide_warn_box = USING_DEFAULT_PASSWORD or _no_browsers
+            if should_hide_warn_box and self._warn_box_visible:
+                self.warn_box.pack_forget()
+                self._warn_box_visible = False
+            elif not should_hide_warn_box and not self._warn_box_visible:
+                self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
+                self._warn_box_visible = True
+
+            self.root.after(200, self.update_display)
+        except tk.TclError:
+            self._alive = False
 
     def on_pause(self):
         pw = self.password_entry.get()
@@ -1106,14 +1198,19 @@ class WatchdogGUI:
             return
         with STATE_LOCK:
             STATE["running"] = False
+        self._alive = False
         self.root.destroy()
-        python_exe = sys.executable
-        script_path = os.path.abspath(sys.argv[0])
-        if python_exe.endswith("python.exe"):
-            pythonw = python_exe[:-4] + "w.exe"
-            if os.path.exists(pythonw):
-                python_exe = pythonw
-        subprocess.Popen([python_exe, script_path], creationflags=subprocess.CREATE_NO_WINDOW)
+        time.sleep(0.4)  # let the old process release the mutex
+        if getattr(sys, 'frozen', False):
+            subprocess.Popen([sys.executable], creationflags=subprocess.CREATE_NO_WINDOW)
+        else:
+            python_exe = sys.executable
+            if python_exe.lower().endswith("python.exe"):
+                pythonw = python_exe[:-4] + "w.exe"
+                if os.path.exists(pythonw):
+                    python_exe = pythonw
+            subprocess.Popen([python_exe, os.path.abspath(sys.argv[0])],
+                             creationflags=subprocess.CREATE_NO_WINDOW)
 
     def on_close_program(self):
         pw = self.password_entry.get()
@@ -1122,6 +1219,7 @@ class WatchdogGUI:
             return
         with STATE_LOCK:
             STATE["running"] = False
+        self._alive = False
         self.root.destroy()
 
     def on_close_click(self):
@@ -1141,6 +1239,7 @@ def hotkey_loop(gui_ref):
     msg = wt.MSG()
     user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
     register_all_hotkeys()
+    HOTKEY_READY.set()
 
     try:
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
@@ -1166,8 +1265,24 @@ def hotkey_loop(gui_ref):
             except Exception:
                 pass
 
+# ────────────────────────────── SINGLE-INSTANCE MUTEX ──────────────────
+def acquire_single_instance() -> bool:
+    global MUTEX_HANDLE
+    MUTEX_HANDLE = kernel32.CreateMutexW(None, False, "Global\\BreakTimerWatchdog")
+    if not MUTEX_HANDLE:
+        return True  # if we can't create it, don't block
+    if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+        return False
+    return True
+
 # ────────────────────────────── MAIN ───────────────────────────────────
 def main():
+    if not acquire_single_instance():
+        # Another instance is already running — exit silently
+        if VERBOSE:
+            print("Another watchdog instance is already running.", flush=True)
+        sys.exit(0)
+
     loaded_hotkeys = load_hotkeys_from_file()
     loaded_browsers = load_settings_from_file()
     with STATE_LOCK:
@@ -1183,13 +1298,18 @@ def main():
     threading.Thread(target=hotkey_loop, args=(gui_ref,), daemon=True).start()
 
     def check_show_gui():
-        with STATE_LOCK:
-            show = STATE["show_gui"]
-        if show:
-            app.show()
+        if not app._alive:
+            return
+        try:
             with STATE_LOCK:
-                STATE["show_gui"] = False
-        root.after(200, check_show_gui)
+                show = STATE["show_gui"]
+            if show:
+                app.show()
+                with STATE_LOCK:
+                    STATE["show_gui"] = False
+            root.after(200, check_show_gui)
+        except tk.TclError:
+            app._alive = False
 
     root.after(200, check_show_gui)
     root.withdraw()
@@ -1201,6 +1321,11 @@ def main():
     finally:
         with STATE_LOCK:
             STATE["running"] = False
+        if MUTEX_HANDLE:
+            try:
+                kernel32.CloseHandle(MUTEX_HANDLE)
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     main()
