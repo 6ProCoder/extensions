@@ -180,6 +180,50 @@
       cursor: pointer;
     }
 
+    /* Stats Period Section */
+    .stats-period-group {
+      margin: 10px 0;
+      font-size: 0.9rem;
+    }
+
+    .stats-period-label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    #statsPeriodSelect {
+      width: 100%;
+      padding: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      background: white;
+      box-sizing: border-box;
+    }
+
+    #statsCustomDaysInput {
+      width: 100%;
+      padding: 5px;
+      margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      box-sizing: border-box;
+      display: none;
+    }
+
+    #statsPeriodWarning {
+      margin-top: 5px;
+      padding: 6px 8px;
+      font-size: 0.75rem;
+      background: #fff3cd;
+      color: #856404;
+      border-left: 3px solid #e67e22;
+      border-radius: 3px;
+      display: none;
+    }
+
     /* Κουμπιά */
     button {
       cursor: pointer;
@@ -324,6 +368,28 @@
       <label>
         <input type="checkbox" id="enableSkipBtnCheck" checked> Ενεργοποίηση κουμπιού Παράκαμψης
       </label>
+    </div>
+
+    <div class="checkbox-group">
+      <label>
+        <input type="checkbox" id="dailyStatePersistenceCheck" checked> Διατήρηση κατάστασης ημέρας
+      </label>
+    </div>
+
+    <!-- Stats Period -->
+    <div class="stats-period-group">
+      <label for="statsPeriodSelect" class="stats-period-label">Περίοδος στατιστικών:</label>
+      <select id="statsPeriodSelect">
+        <option value="daily">Ημερήσια (1 ημέρα)</option>
+        <option value="weekly" selected>Εβδομαδιαία (7 ημέρες)</option>
+        <option value="monthly">Μηνιαία (30 ημέρες)</option>
+        <option value="custom">Προσαρμοσμένη…</option>
+        <option value="never">Ποτέ (διατήρηση όλων)</option>
+      </select>
+      <input type="number" id="statsCustomDaysInput" min="1" max="100000" placeholder="Ημέρες (π.χ. 90)">
+      <div id="statsPeriodWarning">
+        ⚠️ Οι μεγάλες περίοδοι μπορεί να επιβραδύνουν την επέκταση. Τα δεδομένα αποθηκεύονται ως μικρά ημερήσια σύνολα, οπότε είναι ασφαλή, αλλά οι πολύ μεγάλες περίοδοι χρησιμοποιούν περισσότερο χώρο.
+      </div>
     </div>
 
     <!-- Κουμπιά Λειτουργίας (Start/Stop) -->

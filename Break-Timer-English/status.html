@@ -2,98 +2,267 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Break Timer Status</title>
   <style>
+    /* ── Reset / Base ── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 100%; /* respects user zoom / browser default */
+    }
+
     body {
       font-family: 'Segoe UI', sans-serif;
-      margin: 0;
-      padding: 20px;
+      margin: 0 auto;
+      padding: 1.25rem;
       background: #1a1a2e;
       color: #eee;
       min-height: 100vh;
+      max-width: 42rem;          /* ~672px — comfortable reading width */
+      width: 100%;
+      font-size: 1rem;
+      line-height: 1.5;
+      overflow-x: hidden;
     }
+
     h1 {
       text-align: center;
       color: #2ecc71;
-      margin-top: 0;
+      margin: 0 0 1.25rem 0;
+      font-size: clamp(1.4rem, 4vw, 1.8rem);
+      font-weight: 700;
+      word-break: break-word;
     }
+
+    /* ── Timer Card ── */
     .timer-container {
       text-align: center;
       background: #16213e;
-      padding: 30px;
-      border-radius: 12px;
-      margin-bottom: 20px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+      padding: clamp(1rem, 4vw, 1.8rem);
+      border-radius: 0.75rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 0.25rem 1.25rem rgba(0,0,0,0.3);
     }
+
     #timer {
-      font-size: 5rem;
-      font-weight: bold;
+      font-size: clamp(2.5rem, 12vw, 4.5rem);
+      font-weight: 800;
       color: #2ecc71;
-      margin: 10px 0;
+      margin: 0.4rem 0;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
     }
+
     #state {
-      font-size: 1.5rem;
-      margin-top: 10px;
+      font-size: clamp(1rem, 3vw, 1.35rem);
+      margin-top: 0.4rem;
+      font-weight: 600;
     }
+
     #total {
-      font-size: 1.1rem;
-      margin-top: 20px;
+      font-size: clamp(0.85rem, 2.2vw, 1rem);
+      margin-top: 0.9rem;
       color: #888;
     }
-    .weekly {
+
+    /* ── Card base ── */
+    .card {
       background: #16213e;
-      padding: 20px;
-      border-radius: 12px;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+      padding: clamp(0.9rem, 3vw, 1.25rem);
+      border-radius: 0.75rem;
+      box-shadow: 0 0.25rem 1.25rem rgba(0,0,0,0.3);
+      margin-bottom: 1.25rem;
+      max-width: 100%;
+      overflow: hidden;
     }
-    .weekly h2 {
+
+    .card h2 {
       color: #f1c40f;
-      margin-top: 0;
+      margin: 0 0 0.75rem 0;
+      font-size: clamp(1rem, 2.8vw, 1.2rem);
+      font-weight: 700;
+      word-break: break-word;
     }
+
+    /* ── Day rows (Stats Log) ── */
     .day-row {
       display: flex;
       justify-content: space-between;
-      padding: 8px 0;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding: 0.5rem 0;
       border-bottom: 1px solid #2c3e50;
+      flex-wrap: wrap;
+      min-width: 0;
+      font-size: clamp(0.82rem, 2.2vw, 0.95rem);
     }
+
     .day-row:last-child {
       border-bottom: none;
     }
+
     .day-row.today {
       color: #2ecc71;
       font-weight: bold;
     }
+
+    .day-row span {
+      min-width: 0;
+      word-break: break-word;
+    }
+
     .week-total {
-      margin-top: 15px;
-      padding-top: 15px;
+      margin-top: 0.9rem;
+      padding-top: 0.9rem;
       border-top: 2px solid #2c3e50;
       font-weight: bold;
-      font-size: 1.1rem;
+      font-size: clamp(0.9rem, 2.4vw, 1.05rem);
       color: #e74c3c;
+      word-break: break-word;
     }
+
     .week-info {
-      font-size: 0.9rem;
+      font-size: clamp(0.78rem, 2vw, 0.88rem);
       color: #888;
-      margin-bottom: 10px;
+      margin-bottom: 0.6rem;
+      word-break: break-word;
     }
+
     .reset-btn {
       background: #e74c3c;
       color: white;
       border: none;
-      padding: 8px 16px;
-      border-radius: 6px;
+      padding: 0.5rem 1rem;
+      border-radius: 0.4rem;
       cursor: pointer;
       font-weight: bold;
-      margin-top: 10px;
+      margin-top: 0.6rem;
+      font-size: clamp(0.8rem, 2.2vw, 0.9rem);
+      transition: background 0.2s, transform 0.1s;
     }
     .reset-btn:hover {
       background: #c0392b;
     }
+    .reset-btn:active {
+      transform: scale(0.98);
+    }
+
     .empty {
       color: #666;
       font-style: italic;
       text-align: center;
-      padding: 20px;
+      padding: 1.25rem;
+      font-size: clamp(0.85rem, 2.2vw, 0.95rem);
+    }
+
+    /* ── Launch Stats ── */
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0;
+      border-bottom: 1px solid #2c3e50;
+      flex-wrap: wrap;
+      min-width: 0;
+      font-size: clamp(0.85rem, 2.3vw, 0.95rem);
+    }
+
+    .stats-row:last-child {
+      border-bottom: none;
+    }
+
+    .stats-row .label {
+      color: #b2bec3;
+      min-width: 0;
+      word-break: break-word;
+    }
+
+    .stats-row .value {
+      font-weight: bold;
+      color: #f1c40f;
+      min-width: 0;
+      word-break: break-word;
+      text-align: right;
+    }
+
+    .stats-row .value.dim {
+      color: #888;
+      font-weight: normal;
+    }
+
+    /* ── Consistency ── */
+    .consistency-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.6rem 0;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .consistency-row .label {
+      color: #b2bec3;
+      min-width: 0;
+      word-break: break-word;
+      font-size: clamp(0.85rem, 2.3vw, 0.95rem);
+    }
+
+    .consistency-row .value {
+      font-weight: bold;
+      font-size: clamp(1rem, 3vw, 1.25rem);
+      color: #f1c40f;
+      min-width: 0;
+      word-break: break-word;
+      text-align: right;
+    }
+
+    .progress-bar-container {
+      width: 100%;
+      height: 0.85rem;
+      background: #2c3e50;
+      border-radius: 0.45rem;
+      overflow: hidden;
+      margin-top: 0.4rem;
+      min-width: 0;
+    }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #2ecc71, #27ae60);
+      width: 0%;
+      transition: width 0.5s ease;
+    }
+
+    .progress-bar.low {
+      background: linear-gradient(90deg, #e74c3c, #c0392b);
+    }
+
+    .progress-bar.mid {
+      background: linear-gradient(90deg, #f39c12, #e67e22);
+    }
+
+    .progress-bar.high {
+      background: linear-gradient(90deg, #2ecc71, #27ae60);
+    }
+
+    .consistency-detail {
+      font-size: clamp(0.78rem, 2vw, 0.88rem);
+      color: #888;
+      margin-top: 0.4rem;
+      word-break: break-word;
+    }
+
+    /* ── Medium screens: allow 2-column layout for cards ── */
+    @media (min-width: 48rem) {
+      body {
+        padding: 1.5rem;
+      }
     }
   </style>
 </head>
@@ -106,12 +275,43 @@
     <div id="total">Total time: 0m</div>
   </div>
 
-  <div class="weekly">
-    <h2>📊 Weekly Log</h2>
+  <!-- Launch Stats -->
+  <div class="card">
+    <h2>📊 Launch Stats</h2>
+    <div class="stats-row">
+      <span class="label">Today:</span>
+      <span class="value" id="launchToday">0</span>
+    </div>
+    <div class="stats-row">
+      <span class="label">This period:</span>
+      <span class="value" id="launchPeriod">0</span>
+    </div>
+    <div class="stats-row">
+      <span class="label">Last launch:</span>
+      <span class="value dim" id="launchLast">—</span>
+    </div>
+  </div>
+
+  <!-- Consistency -->
+  <div class="card">
+    <h2>🎯 Consistency</h2>
+    <div class="consistency-row">
+      <span class="label">Completed breaks:</span>
+      <span class="value" id="consistencyFraction">0 / 0</span>
+    </div>
+    <div class="progress-bar-container">
+      <div class="progress-bar high" id="consistencyBar" style="width: 0%;"></div>
+    </div>
+    <div class="consistency-detail" id="consistencyPercent">—</div>
+  </div>
+
+  <!-- Stats Log -->
+  <div class="card">
+    <h2>📈 Stats Log</h2>
     <div class="week-info" id="weekInfo">Loading...</div>
     <div id="weeklyDays"></div>
     <div class="week-total" id="weekTotal"></div>
-    <button class="reset-btn" id="resetBtn">🔄 Reset week</button>
+    <button class="reset-btn" id="resetBtn">🔄 Reset period</button>
   </div>
 
   <script src="status.js"></script>

@@ -21,6 +21,12 @@ document.addEventListener("DOMContentLoaded", () => {
   const mainControls = document.getElementById("mainControls");
   const skipMediaCheck = document.getElementById("skipOnMediaCheck");
   const enableSkipBtnCheck = document.getElementById("enableSkipBtnCheck");
+  const dailyStatePersistenceCheck = document.getElementById("dailyStatePersistenceCheck");
+
+  // Stats Period elements
+  const statsPeriodSelect = document.getElementById("statsPeriodSelect");
+  const statsCustomDaysInput = document.getElementById("statsCustomDaysInput");
+  const statsPeriodWarning = document.getElementById("statsPeriodWarning");
 
   // Export / Import elements
   const exportBtn = document.getElementById("exportBtn");
@@ -40,7 +46,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const ADULTS_MESSAGE = `Τα μάτια και ο εγκέφαλός σου χρειάζονται σκοτάδι.<br><strong style="all: initial !important; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Σήκω τώρα, πιες λίγο νερό και κοίταξε μακριά</strong> <br> από την οθόνη για να προλάβεις τη ζαλάδα.`;
 
-  // FIX (G): replaced the broken `!important?` with proper `!important;`
   const KIDS_MESSAGE = `Αρκετό παιχνίδι για τώρα!<br><strong style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif !important; font-size: 24px !important; font-weight: bold !important; color: #ffffff !important;">Ώρα για διάβασμα και άνοιξε τα βιβλία σου</strong><br>θα ξαναπαίξουμε αργότερα.`;
 
   // ── Export / Import configuration ──
@@ -53,8 +58,13 @@ document.addEventListener("DOMContentLoaded", () => {
     "workBoostLimit",
     "userCustomMessage",
     "skipOnMedia",
-    "enableSkipBtn"
+    "enableSkipBtn",
+    "dailyStatePersistence",
+    "statsPeriodType",
+    "statsPeriodDays"
   ];
+
+  const VALID_PERIOD_TYPES = ["daily", "weekly", "monthly", "custom", "never"];
 
   let lockTimeout;
 
@@ -113,6 +123,59 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 5 * 60 * 1000);
   }
 
+  // ─────────────────────────────────────────────────────────────
+  // ΔΙΑΤΗΡΗΣΗ ΚΑΤΑΣΤΑΣΗΣ ΗΜΕΡΑΣ
+  // ─────────────────────────────────────────────────────────────
+  dailyStatePersistenceCheck.addEventListener("change", () => {
+    chrome.storage.local.set({ dailyStatePersistence: dailyStatePersistenceCheck.checked });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // ΠΕΡΙΟΔΟΣ ΣΤΑΤΙΣΤΙΚΩΝ — show/hide custom input & warning
+  // ─────────────────────────────────────────────────────────────
+  function updateStatsPeriodUI() {
+    const type = statsPeriodSelect.value;
+
+    if (type === "custom") {
+      statsCustomDaysInput.style.display = "block";
+    } else {
+      statsCustomDaysInput.style.display = "none";
+    }
+
+    let showWarning = false;
+    if (type === "never") {
+      showWarning = true;
+    } else if (type === "custom") {
+      const days = parseInt(statsCustomDaysInput.value) || 0;
+      if (days > 365) showWarning = true;
+    }
+    statsPeriodWarning.style.display = showWarning ? "block" : "none";
+  }
+
+  statsPeriodSelect.addEventListener("change", () => {
+    updateStatsPeriodUI();
+    const type = statsPeriodSelect.value;
+    const days = type === "custom"
+      ? Math.max(1, parseInt(statsCustomDaysInput.value) || 7)
+      : (type === "daily" ? 1 : type === "weekly" ? 7 : type === "monthly" ? 30 : 0);
+    chrome.storage.local.set({
+      statsPeriodType: type,
+      statsPeriodDays: days
+    });
+  });
+
+  statsCustomDaysInput.addEventListener("input", () => {
+    updateStatsPeriodUI();
+    const days = Math.max(1, parseInt(statsCustomDaysInput.value) || 1);
+    chrome.storage.local.set({
+      statsPeriodType: "custom",
+      statsPeriodDays: days
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // CHECKBOXES (other)
+  // ─────────────────────────────────────────────────────────────
   skipMediaCheck.addEventListener("change", () => {
     chrome.storage.local.set({ skipOnMedia: skipMediaCheck.checked });
   });
@@ -157,7 +220,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Validate a single setting value. Returns normalized value or undefined if invalid.
   function validateSettingValue(key, value) {
     switch (key) {
       case "userInitialWorkTime":
@@ -179,9 +241,20 @@ document.addEventListener("DOMContentLoaded", () => {
         return value;
       }
       case "skipOnMedia":
-      case "enableSkipBtn": {
+      case "enableSkipBtn":
+      case "dailyStatePersistence": {
         if (typeof value !== "boolean") return undefined;
         return value;
+      }
+      case "statsPeriodType": {
+        if (typeof value !== "string") return undefined;
+        if (!VALID_PERIOD_TYPES.includes(value)) return undefined;
+        return value;
+      }
+      case "statsPeriodDays": {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 100000) return undefined;
+        return Math.floor(n);
       }
       default:
         return undefined;
@@ -258,7 +331,6 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Schema validation
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
         showImportStatus("❌ Μη έγκυρη δομή αρχείου.", "#e74c3c");
         return;
@@ -275,7 +347,6 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      // Validate each field; collect valid ones
       const validSettings = {};
       const skipped = [];
       for (const key of EXPORTABLE_KEYS) {
@@ -298,7 +369,6 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       chrome.storage.local.set(validSettings, () => {
-        // Refresh UI inputs
         if (validSettings.userInitialWorkTime !== undefined) {
           initialWorkInput.value = validSettings.userInitialWorkTime;
         }
@@ -323,6 +393,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (validSettings.enableSkipBtn !== undefined) {
           enableSkipBtnCheck.checked = validSettings.enableSkipBtn;
         }
+        if (validSettings.dailyStatePersistence !== undefined) {
+          dailyStatePersistenceCheck.checked = validSettings.dailyStatePersistence;
+        }
+        if (validSettings.statsPeriodType !== undefined) {
+          statsPeriodSelect.value = validSettings.statsPeriodType;
+        }
+        if (validSettings.statsPeriodDays !== undefined) {
+          statsCustomDaysInput.value = validSettings.statsPeriodDays;
+        }
+        updateStatsPeriodUI();
 
         if (skipped.length > 0) {
           showImportStatus(
@@ -338,7 +418,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // INITIAL LOAD (unchanged)
+  // INITIAL LOAD
   // ─────────────────────────────────────────────────────────────
 
   chrome.storage.local.get(
@@ -355,7 +435,10 @@ document.addEventListener("DOMContentLoaded", () => {
       "skipOnMedia",
       "enableSkipBtn",
       "isUnlocked",
-      "totalSeconds"
+      "totalSeconds",
+      "dailyStatePersistence",
+      "statsPeriodType",
+      "statsPeriodDays"
     ],
     (data) => {
       initialWorkInput.value = data.userInitialWorkTime || 60;
@@ -365,6 +448,22 @@ document.addEventListener("DOMContentLoaded", () => {
       workBoostLimitInput.value = data.workBoostLimit ?? 2;
       skipMediaCheck.checked = data.skipOnMedia || false;
       enableSkipBtnCheck.checked = data.enableSkipBtn !== false;
+      dailyStatePersistenceCheck.checked = data.dailyStatePersistence !== false;
+
+      const periodType = VALID_PERIOD_TYPES.includes(data.statsPeriodType)
+        ? data.statsPeriodType
+        : "weekly";
+      statsPeriodSelect.value = periodType;
+      if (periodType === "custom") {
+        statsCustomDaysInput.value = Math.max(1, data.statsPeriodDays || 7);
+      } else if (periodType === "daily") {
+        statsCustomDaysInput.value = 1;
+      } else if (periodType === "weekly") {
+        statsCustomDaysInput.value = 7;
+      } else if (periodType === "monthly") {
+        statsCustomDaysInput.value = 30;
+      }
+      updateStatsPeriodUI();
 
       if (data.userCustomMessage && customMessageInput) {
         customMessageInput.value = data.userCustomMessage;
@@ -452,6 +551,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const boostMin = Math.max(1, parseInt(workBoostMinInput.value) || 1);
     const boostLim = Math.max(0, parseInt(workBoostLimitInput.value) || 0);
 
+    const periodType = statsPeriodSelect.value;
+    let periodDays = 0;
+    if (periodType === "daily") periodDays = 1;
+    else if (periodType === "weekly") periodDays = 7;
+    else if (periodType === "monthly") periodDays = 30;
+    else if (periodType === "custom") periodDays = Math.max(1, parseInt(statsCustomDaysInput.value) || 7);
+    else if (periodType === "never") periodDays = 0;
+
     chrome.storage.local.set({
       userInitialWorkTime: initTime,
       userWorkTime: wTime,
@@ -465,7 +572,11 @@ document.addEventListener("DOMContentLoaded", () => {
       currentState: "work",
       skipOnMedia: skipMediaCheck.checked,
       enableSkipBtn: enableSkipBtnCheck.checked,
-      isStopped: false
+      dailyStatePersistence: dailyStatePersistenceCheck.checked,
+      statsPeriodType: periodType,
+      statsPeriodDays: periodDays,
+      isStopped: false,
+      statsPeriodStart: Date.now()
     }, () => {
       chrome.runtime.sendMessage({ action: "startTimer" });
     });

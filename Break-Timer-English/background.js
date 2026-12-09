@@ -1,4 +1,4 @@
-// background.js — Break Timer Strict Loop v4.0
+// background.js — Break Timer Strict Loop v4.2
 // Status in separate popup — closes BEFORE reset so Opera GX doesn't get confused
 
 const ALARM_NAME = "breakTimerTick";
@@ -10,10 +10,13 @@ const ENSURE_STATUS_INTERVAL_MS = 5000;
 const MILESTONE_WARNING_SEC = 10;
 const MILESTONE_TARGETS = [15 * 60, 10 * 60, 5 * 60, 3 * 60];
 
-// FIX (J): buffer weekly log writes — flush every N seconds instead of every tick
-const WEEKLY_LOG_FLUSH_INTERVAL_SEC = 10;
-let weeklyLogBuffer = 0;
-let weeklyLogLastFlush = Date.now();
+// FIX (J): buffer stats log writes — flush every N seconds instead of every tick
+const STATS_LOG_FLUSH_INTERVAL_SEC = 10;
+let statsLogBuffer = {
+  workSeconds: 0,
+  breakSeconds: 0
+};
+let statsLogLastFlush = Date.now();
 
 let hasSiteAccess = true;
 let tickCounter = 0;
@@ -36,9 +39,26 @@ const DEFAULTS = {
   isStopped: false,
   isUnlocked: false,
   hasSiteAccess: true,
-  weeklyLog: {
-    weekStart: 0,
-    days: {}
+  // Daily-state tracking to survive browser close / restart
+  lastActiveDate: "",
+  breakEndsAt: 0,
+  workEndsAt: 0,
+  // NEW: user toggle for daily-state persistence
+  dailyStatePersistence: true,
+  // NEW: stats period settings
+  statsPeriodType: "weekly",
+  statsPeriodDays: 7,
+  statsPeriodStart: 0,
+  // NEW: stats log (replaces weeklyLog)
+  statsLog: {
+    days: {},
+    launchStats: {
+      todayLaunches: 0,
+      todayDate: "",
+      periodLaunches: 0,
+      lastLaunchDate: "",
+      lastLaunchTime: 0
+    }
   }
 };
 
@@ -81,12 +101,198 @@ function shouldShowWorkWarning(secondsLeft) {
   );
 }
 
+function todayKey() {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Compute period length in days from settings. 0 = never.
+function getPeriodDays(type, days) {
+  switch (type) {
+    case "daily": return 1;
+    case "weekly": return 7;
+    case "monthly": return 30;
+    case "custom": return Math.max(1, days || 7);
+    case "never": return 0;
+    default: return 7;
+  }
+}
+
+// Returns true if the current period has expired (or never started).
+function isPeriodExpired(periodStart, periodType, periodDays, now) {
+  const days = getPeriodDays(periodType, periodDays);
+  if (days <= 0) return false; // "never"
+  if (!periodStart) return true;
+  const elapsedMs = now - periodStart;
+  return elapsedMs >= days * 24 * 60 * 60 * 1000;
+}
+
 // FIX (E): track site-access state and propagate to popup/status
 function setSiteAccessState(granted) {
   if (hasSiteAccess === granted) return;
   hasSiteAccess = granted;
   chrome.storage.local.set({ hasSiteAccess: granted });
   chrome.runtime.sendMessage({ action: "siteAccessChanged", granted }).catch(() => {});
+}
+
+// ─────────────────────────────────────────────────────────────
+// STATS LOG — buffered writes + migration
+// ─────────────────────────────────────────────────────────────
+function ensureStatsLog(res, cb) {
+  // If statsLog exists → use it
+  if (res.statsLog && typeof res.statsLog === "object") {
+    // Ensure nested fields exist
+    if (!res.statsLog.days) res.statsLog.days = {};
+    if (!res.statsLog.launchStats) {
+      res.statsLog.launchStats = {
+        todayLaunches: 0,
+        todayDate: "",
+        periodLaunches: 0,
+        lastLaunchDate: "",
+        lastLaunchTime: 0
+      };
+    }
+    cb(res.statsLog);
+    return;
+  }
+
+  // Migration: old weeklyLog → statsLog
+  const legacy = res.weeklyLog;
+  const newLog = {
+    days: {},
+    launchStats: {
+      todayLaunches: 0,
+      todayDate: "",
+      periodLaunches: 0,
+      lastLaunchDate: "",
+      lastLaunchTime: 0
+    }
+  };
+
+  if (legacy && legacy.days && typeof legacy.days === "object") {
+    for (const key of Object.keys(legacy.days)) {
+      const sec = legacy.days[key] || 0;
+      newLog.days[key] = {
+        workSeconds: 0,
+        breakSeconds: 0,
+        breaksStarted: 0,
+        breaksCompleted: 0,
+        launches: 0,
+        // legacy total kept as workSeconds (closest approximation)
+        workSeconds: sec
+      };
+    }
+  }
+
+  chrome.storage.local.set({ statsLog: newLog }, () => cb(newLog));
+}
+
+function ensureDayEntry(log, key) {
+  if (!log.days[key]) {
+    log.days[key] = {
+      workSeconds: 0,
+      breakSeconds: 0,
+      breaksStarted: 0,
+      breaksCompleted: 0,
+      launches: 0
+    };
+  }
+  return log.days[key];
+}
+
+function bufferStats(deltaWork, deltaBreak) {
+  if (deltaWork) statsLogBuffer.workSeconds += deltaWork;
+  if (deltaBreak) statsLogBuffer.breakSeconds += deltaBreak;
+
+  const now = Date.now();
+  if (now - statsLogLastFlush >= STATS_LOG_FLUSH_INTERVAL_SEC * 1000) {
+    flushStatsLog();
+  }
+}
+
+function flushStatsLog() {
+  const delta = { ...statsLogBuffer };
+  statsLogBuffer = { workSeconds: 0, breakSeconds: 0 };
+  statsLogLastFlush = Date.now();
+
+  if (delta.workSeconds === 0 && delta.breakSeconds === 0) return;
+
+  chrome.storage.local.get(["statsLog"], (res) => {
+    ensureStatsLog(res, (log) => {
+      const key = todayKey();
+      const day = ensureDayEntry(log, key);
+      day.workSeconds = (day.workSeconds || 0) + delta.workSeconds;
+      day.breakSeconds = (day.breakSeconds || 0) + delta.breakSeconds;
+      chrome.storage.local.set({ statsLog: log });
+    });
+  });
+}
+
+// Increment a specific counter for today's day entry
+function incDayCounter(field, amount = 1) {
+  chrome.storage.local.get(["statsLog"], (res) => {
+    ensureStatsLog(res, (log) => {
+      const key = todayKey();
+      const day = ensureDayEntry(log, key);
+      day[field] = (day[field] || 0) + amount;
+      chrome.storage.local.set({ statsLog: log });
+    });
+  });
+}
+
+// Reset stats if the period expired. Returns new periodStart.
+function maybeResetPeriod(callback) {
+  chrome.storage.local.get(
+    ["statsLog", "statsPeriodType", "statsPeriodDays", "statsPeriodStart"],
+    (res) => {
+      ensureStatsLog(res, (log) => {
+        const now = Date.now();
+        const periodStart = res.statsPeriodStart || 0;
+        const expired = isPeriodExpired(periodStart, res.statsPeriodType, res.statsPeriodDays, now);
+
+        if (expired) {
+          log.days = {};
+          log.launchStats.periodLaunches = 0;
+          chrome.storage.local.set({
+            statsLog: log,
+            statsPeriodStart: now
+          }, () => callback && callback(now));
+        } else {
+          callback && callback(periodStart);
+        }
+      });
+    }
+  );
+}
+
+// Record a launch (increment counters + update timestamps)
+function recordLaunch() {
+  chrome.storage.local.get(["statsLog"], (res) => {
+    ensureStatsLog(res, (log) => {
+      const now = Date.now();
+      const today = todayKey();
+      const ls = log.launchStats;
+
+      // Reset today's counter if day changed
+      if (ls.todayDate !== today) {
+        ls.todayLaunches = 0;
+        ls.todayDate = today;
+      }
+      ls.todayLaunches += 1;
+      ls.periodLaunches += 1;
+      ls.lastLaunchDate = today;
+      ls.lastLaunchTime = now;
+
+      // Also increment the day's launch counter
+      const day = ensureDayEntry(log, today);
+      day.launches = (day.launches || 0) + 1;
+
+      chrome.storage.local.set({ statsLog: log });
+    });
+  });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -155,7 +361,7 @@ function ensureStatusTabForce() {
 // CLOSE STATUS WINDOW BEFORE RELOAD
 // ─────────────────────────────────────────────────────────────
 function closeStatusWindowThenReload() {
-  flushWeeklyLog();
+  flushStatsLog();
   const statusUrl = chrome.runtime.getURL(STATUS_URL_PART);
 
   chrome.windows.getAll({ populate: true }, (windows) => {
@@ -184,50 +390,6 @@ function closeStatusWindowThenReload() {
         }
       });
     }
-  });
-}
-
-// ─────────────────────────────────────────────────────────────
-// WEEKLY LOG (with buffering — FIX J)
-// ─────────────────────────────────────────────────────────────
-function todayKey() {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function bufferWeeklyLog(seconds) {
-  weeklyLogBuffer += seconds;
-  const now = Date.now();
-  if (now - weeklyLogLastFlush >= WEEKLY_LOG_FLUSH_INTERVAL_SEC * 1000) {
-    flushWeeklyLog();
-  }
-}
-
-function flushWeeklyLog() {
-  if (weeklyLogBuffer <= 0) {
-    weeklyLogLastFlush = Date.now();
-    return;
-  }
-  const toAdd = weeklyLogBuffer;
-  weeklyLogBuffer = 0;
-  weeklyLogLastFlush = Date.now();
-
-  chrome.storage.local.get(["weeklyLog"], (res) => {
-    const log = res.weeklyLog || { weekStart: Date.now(), days: {} };
-    const key = todayKey();
-    log.days[key] = (log.days[key] || 0) + toAdd;
-    chrome.storage.local.set({ weeklyLog: log });
-  });
-}
-
-function resetWeeklyLog() {
-  weeklyLogBuffer = 0;
-  weeklyLogLastFlush = Date.now();
-  chrome.storage.local.set({
-    weeklyLog: { weekStart: Date.now(), days: {} }
   });
 }
 
@@ -269,7 +431,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get(["userWorkTime"], (data) => {
     if (!data.userWorkTime) {
-      chrome.storage.local.set(DEFAULTS, () => {
+      chrome.storage.local.set({ ...DEFAULTS, lastActiveDate: todayKey(), statsPeriodStart: Date.now() }, () => {
         startTimer();
         scheduleWeeklyReset();
         setTimeout(() => ensureStatusTabForce(), 1000);
@@ -282,27 +444,137 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
+// ─────────────────────────────────────────────────────────────
+// STARTUP — daily-state aware resume + launch tracking
+// ─────────────────────────────────────────────────────────────
 chrome.runtime.onStartup.addListener(() => {
+  // 0) Migration / stats-log init (ensures statsLog exists)
+  chrome.storage.local.get(null, (all) => {
+    ensureStatsLog(all, () => {
+      // 1) Record launch (always, regardless of persistence)
+      recordLaunch();
+
+      // 2) Maybe reset stats if period expired
+      maybeResetPeriod(() => {
+        // 3) Daily-state resume (only if dailyStatePersistence is enabled)
+        applyStartupLogic();
+      });
+    });
+  });
+});
+
+function applyStartupLogic() {
   chrome.storage.local.get(
-    ["userInitialWorkTime", "userWorkTime", "userBreakTime"],
+    [
+      "currentState", "timeLeft", "breakEndsAt", "workEndsAt", "lastActiveDate",
+      "userInitialWorkTime", "userWorkTime", "userBreakTime", "workBoostUsed",
+      "dailyStatePersistence"
+    ],
     (res) => {
+      const now = Date.now();
+      const today = todayKey();
       const initMin = res.userInitialWorkTime || 60;
       const wMin = res.userWorkTime || 20;
       const bMin = res.userBreakTime || 15;
-      chrome.storage.local.set(
-        {
-          totalSeconds: 0, isStopped: false, currentState: "work",
-          timeLeft: initMin * 60, workTime: wMin, breakTime: bMin, workBoostUsed: 0
-        },
-        () => {
+      const persistenceEnabled = res.dailyStatePersistence !== false;
+
+      // ── If persistence is DISABLED → clean reset (old behaviour) ──
+      if (!persistenceEnabled) {
+        chrome.storage.local.set({
+          totalSeconds: 0,
+          isStopped: false,
+          currentState: "work",
+          timeLeft: initMin * 60,
+          workTime: wMin,
+          breakTime: bMin,
+          workBoostUsed: 0,
+          lastActiveDate: today,
+          breakEndsAt: 0,
+          workEndsAt: 0
+        }, () => {
           startTimer();
           ensureStatusTabForce();
           scheduleWeeklyReset();
-        }
-      );
+        });
+        return;
+      }
+
+      // ── Persistence ENABLED ──
+
+      // Rule 1: NEW DAY → clean slate with Initial Time
+      if (res.lastActiveDate !== today) {
+        chrome.storage.local.set({
+          totalSeconds: 0,
+          isStopped: false,
+          currentState: "work",
+          timeLeft: initMin * 60,
+          workTime: wMin,
+          breakTime: bMin,
+          workBoostUsed: 0,
+          lastActiveDate: today,
+          breakEndsAt: 0,
+          workEndsAt: 0
+        }, () => {
+          startTimer();
+          ensureStatusTabForce();
+          scheduleWeeklyReset();
+        });
+        return;
+      }
+
+      // Rule 2a: SAME DAY, was in BREAK, and break hasn't ended yet → resume
+      if (res.currentState === "break" && res.breakEndsAt && now < res.breakEndsAt) {
+        const remaining = Math.max(1, Math.floor((res.breakEndsAt - now) / 1000));
+        chrome.storage.local.set({
+          currentState: "break",
+          timeLeft: remaining,
+          isStopped: false,
+          lastActiveDate: today
+        }, () => {
+          startTimer();
+          ensureStatusTabForce();
+          scheduleWeeklyReset();
+        });
+        return;
+      }
+
+      // Rule 2b: SAME DAY, was in WORK, and work hasn't ended yet → resume
+      if (res.currentState === "work" && res.workEndsAt && now < res.workEndsAt) {
+        const remaining = Math.max(1, Math.floor((res.workEndsAt - now) / 1000));
+        chrome.storage.local.set({
+          currentState: "work",
+          timeLeft: remaining,
+          isStopped: false,
+          lastActiveDate: today
+        }, () => {
+          startTimer();
+          ensureStatusTabForce();
+          scheduleWeeklyReset();
+        });
+        return;
+      }
+
+      // Rule 2c: SAME DAY, time ran out while away → NO Initial Time!
+      //   The daily 60-min allotment is already consumed. Go straight to Work cycle.
+      chrome.storage.local.set({
+        totalSeconds: 0,
+        isStopped: false,
+        currentState: "work",
+        timeLeft: wMin * 60,
+        workTime: wMin,
+        breakTime: bMin,
+        workBoostUsed: res.workBoostUsed || 0,
+        lastActiveDate: today,
+        breakEndsAt: 0,
+        workEndsAt: now + wMin * 60 * 1000
+      }, () => {
+        startTimer();
+        ensureStatusTabForce();
+        scheduleWeeklyReset();
+      });
     }
   );
-});
+}
 
 // ─────────────────────────────────────────────────────────────
 // MESSAGES
@@ -316,11 +588,19 @@ chrome.runtime.onMessage.addListener((message) => {
   } else if (message.action === "skipBreak") {
     chrome.storage.local.get(["workTime"], (res) => {
       const w = res.workTime || 20;
+      const now = Date.now();
       // FIX (F): clear any preview overlay before switching state
       removePreviewFromAllTabs();
       removeBlackoutAndWarningFromAllTabs();
+      // FIX (F): clear any active preview before switching state
       chrome.storage.local.set(
-        { currentState: "work", timeLeft: w * 60 },
+        {
+          currentState: "work",
+          timeLeft: w * 60,
+          breakEndsAt: 0,
+          workEndsAt: now + w * 60 * 1000,
+          lastActiveDate: todayKey()
+        },
         () => sendMessageToPopup(w * 60, "work", false)
       );
     });
@@ -334,6 +614,7 @@ chrome.runtime.onMessage.addListener((message) => {
         const boostUsed = res.workBoostUsed || 0;
         if (boostLimit <= 0 || boostUsed >= boostLimit) return;
 
+        const now = Date.now();
         const nextUsed = boostUsed + 1;
         const workSeconds = boostMin * 60;
 
@@ -341,7 +622,14 @@ chrome.runtime.onMessage.addListener((message) => {
         removePreviewFromAllTabs();
         removeBlackoutAndWarningFromAllTabs();
         chrome.storage.local.set(
-          { currentState: "work", timeLeft: workSeconds, workBoostUsed: nextUsed },
+          {
+            currentState: "work",
+            timeLeft: workSeconds,
+            workBoostUsed: nextUsed,
+            breakEndsAt: 0,
+            workEndsAt: now + workSeconds * 1000,
+            lastActiveDate: todayKey()
+          },
           () => sendMessageToPopup(workSeconds, "work", false)
         );
       }
@@ -439,7 +727,10 @@ chrome.commands.onCommand.addListener((command) => {
 // ─────────────────────────────────────────────────────────────
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) tick();
-  else if (alarm.name === WEEKLY_ALARM_NAME) resetWeeklyLog();
+  else if (alarm.name === WEEKLY_ALARM_NAME) {
+    // Periodic stats check (e.g. if tab stays open across midnight)
+    maybeResetPeriod();
+  }
 });
 
 function startTimer() {
@@ -450,12 +741,20 @@ function startTimer() {
 
 function stopTimer() {
   chrome.alarms.clear(ALARM_NAME);
-  flushWeeklyLog();
-  chrome.storage.local.set({ isStopped: true, timeLeft: 0 }, () => {
-    removePreviewFromAllTabs();
-    removeBlackoutAndWarningFromAllTabs();
-    sendMessageToPopup(0, "work", true);
-  });
+  flushStatsLog();
+  chrome.storage.local.set(
+    {
+      isStopped: true,
+      timeLeft: 0,
+      breakEndsAt: 0,
+      workEndsAt: 0
+    },
+    () => {
+      removePreviewFromAllTabs();
+      removeBlackoutAndWarningFromAllTabs();
+      sendMessageToPopup(0, "work", true);
+    }
+  );
 }
 
 function scheduleWeeklyReset() {
@@ -476,6 +775,7 @@ function tick() {
       if (res.isStopped) return;
       if (!hasSiteAccess) return;
 
+      const today = todayKey();
       let totalSecs = (res.totalSeconds || 0) + 1;
       const totalPretty = formatPrettyDuration(totalSecs);
 
@@ -486,42 +786,73 @@ function tick() {
       const skipEnabled = res.enableSkipBtn !== false;
       let currentLeft = timeLeft - 1;
 
-      // FIX (J): buffered instead of immediate write every tick
-      bufferWeeklyLog(1);
+      // FIX (J): buffered stats writes
+      if (currentState === "work") {
+        bufferStats(1, 0);
+      } else {
+        bufferStats(0, 1);
+      }
 
       if (currentLeft <= 0) {
         if (currentState === "work") {
           if (res.skipOnMedia === true) {
             chrome.tabs.query({ audible: true }, (tabs) => {
               if (tabs && tabs.length > 0) {
-                chrome.storage.local.set({ timeLeft: 1, totalSeconds: totalSecs });
+                chrome.storage.local.set({
+                  timeLeft: 1,
+                  totalSeconds: totalSecs,
+                  workEndsAt: Date.now() + 1000,
+                  lastActiveDate: today
+                });
                 sendMessageToPopup(1, "work", false);
                 updateWarningOnAllTabs(1, totalPretty);
               } else {
-                chrome.storage.local.set({ totalSeconds: totalSecs }, () => {
+                chrome.storage.local.set({ totalSeconds: totalSecs, lastActiveDate: today }, () => {
                   goToBreak(breakTime * 60);
                 });
               }
             });
           } else {
             pauseAllMedia();
-            chrome.storage.local.set({ totalSeconds: totalSecs }, () => {
+            chrome.storage.local.set({ totalSeconds: totalSecs, lastActiveDate: today }, () => {
               goToBreak(breakTime * 60);
             });
           }
         } else {
+          // Break ended naturally → count as completed
+          incDayCounter("breaksCompleted", 1);
           // FIX (F): clear preview overlay too when break ends naturally
           removePreviewFromAllTabs();
           removeBlackoutAndWarningFromAllTabs();
+          const now = Date.now();
           chrome.storage.local.set(
-            { currentState: "work", timeLeft: workTime * 60, totalSeconds: totalSecs },
+            {
+              currentState: "work",
+              timeLeft: workTime * 60,
+              totalSeconds: totalSecs,
+              breakEndsAt: 0,
+              workEndsAt: now + workTime * 60 * 1000,
+              lastActiveDate: today
+            },
             () => sendMessageToPopup(workTime * 60, "work", false)
           );
         }
         return;
       }
 
-      chrome.storage.local.set({ timeLeft: currentLeft, totalSeconds: totalSecs });
+      const now = Date.now();
+      const update = {
+        timeLeft: currentLeft,
+        totalSeconds: totalSecs,
+        lastActiveDate: today
+      };
+      if (currentState === "work") {
+        update.workEndsAt = now + currentLeft * 1000;
+      } else if (currentState === "break") {
+        update.breakEndsAt = now + currentLeft * 1000;
+      }
+
+      chrome.storage.local.set(update);
       sendMessageToPopup(currentLeft, currentState, false);
 
       if (currentState === "work") {
@@ -611,11 +942,23 @@ function removeWarningFromAllTabs() {
 function goToBreak(breakDuration) {
   // FIX (F): clear any active preview before showing real blackout
   removePreviewFromAllTabs();
-  chrome.storage.local.set({ currentState: "break", timeLeft: breakDuration }, () => {
-    removeWarningFromAllTabs();
-    applyBlackoutToAllTabs(breakDuration);
-    sendMessageToPopup(breakDuration, "break", false);
-  });
+  // Count as a started break
+  incDayCounter("breaksStarted", 1);
+  const now = Date.now();
+  chrome.storage.local.set(
+    {
+      currentState: "break",
+      timeLeft: breakDuration,
+      breakEndsAt: now + breakDuration * 1000,
+      workEndsAt: 0,
+      lastActiveDate: todayKey()
+    },
+    () => {
+      removeWarningFromAllTabs();
+      applyBlackoutToAllTabs(breakDuration);
+      sendMessageToPopup(breakDuration, "break", false);
+    }
+  );
 }
 
 function applyBlackoutToAllTabs(initialSeconds) {

@@ -180,6 +180,50 @@
       cursor: pointer;
     }
 
+    /* Stats Period Section */
+    .stats-period-group {
+      margin: 10px 0;
+      font-size: 0.9rem;
+    }
+
+    .stats-period-label {
+      display: block;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    #statsPeriodSelect {
+      width: 100%;
+      padding: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      background: white;
+      box-sizing: border-box;
+    }
+
+    #statsCustomDaysInput {
+      width: 100%;
+      padding: 5px;
+      margin-top: 5px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      box-sizing: border-box;
+      display: none;
+    }
+
+    #statsPeriodWarning {
+      margin-top: 5px;
+      padding: 6px 8px;
+      font-size: 0.75rem;
+      background: #fff3cd;
+      color: #856404;
+      border-left: 3px solid #e67e22;
+      border-radius: 3px;
+      display: none;
+    }
+
     /* Buttons */
     button {
       cursor: pointer;
@@ -324,6 +368,28 @@
       <label>
         <input type="checkbox" id="enableSkipBtnCheck" checked> Enable Skip button
       </label>
+    </div>
+
+    <div class="checkbox-group">
+      <label>
+        <input type="checkbox" id="dailyStatePersistenceCheck" checked> Daily State Persistence
+      </label>
+    </div>
+
+    <!-- Stats Period -->
+    <div class="stats-period-group">
+      <label for="statsPeriodSelect" class="stats-period-label">Stats period:</label>
+      <select id="statsPeriodSelect">
+        <option value="daily">Daily (1 day)</option>
+        <option value="weekly" selected>Weekly (7 days)</option>
+        <option value="monthly">Monthly (30 days)</option>
+        <option value="custom">Custom…</option>
+        <option value="never">Never (keep everything)</option>
+      </select>
+      <input type="number" id="statsCustomDaysInput" min="1" max="100000" placeholder="Days (e.g. 90)">
+      <div id="statsPeriodWarning">
+        ⚠️ Large periods may slow down the extension. Data is stored as small daily totals, so it's safe, but very long periods use more storage.
+      </div>
     </div>
 
     <!-- Start/Stop -->

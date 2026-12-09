@@ -1,5 +1,5 @@
 """
-watchdog.py / .pyw — Break Timer Watchdog with GUI (LITE)
+watchdog.py / .pyw — Break Timer Watchdog with GUI (LITE) v5.0
 
 Hotkeys (default, configurable via GUI):
 - Ctrl+Alt+Shift+Q → toggle GUI (show/hide)
@@ -11,8 +11,8 @@ LOGIC (STRICT):
 - If selected browser is running and no timer window found → RESET #1 → RESET #2 → MINIMIZE (once) → GUI
 - If timer recovers → gave_up = False (cycle restarts)
 - GUI stays OPEN after minimize
-- 3 buttons: Pause, Restart, Close
-- NO messagebox — only status label color changes
+- 3 buttons: Pause/Resume, Restart, Close
+- NO messagebox — only status label color changes (except Delete Stats confirmation)
 - Password REMAINS in field after Pause
 - Watchdog PAUSES while typing password (focus on password_entry)
 - If NO browser running → do nothing
@@ -21,6 +21,13 @@ LOGIC (STRICT):
 SECURITY:
 - Password is stored as SHA-256 hash (never plain text)
 - Password hash is loaded from password.hash (created by setup.py)
+
+NEW in v5.0:
+- Anti-Tamper: instant minimize when browser shows chrome://extensions page
+- Clock Tamper Check: detects manual system clock changes (>2min jump)
+- Stats Tab: detailed stats (uptime, minimizes, resets, extensions blocks, clock tampers)
+  shown ONLY when Paused, replacing the warning box. Includes Delete Stats button.
+- Stats persisted to watchdog_stats.json (UTF-8 without BOM)
 
 If run as .py  → TEST MODE: prints + fast intervals
 If run as .pyw → PRODUCTION: no prints + normal intervals
@@ -37,7 +44,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 # ────────────────────────────── TEST vs PRODUCTION ─────────────────────
 IS_PYW = sys.argv[0].lower().endswith(".pyw") or sys.argv[0].lower().endswith(".exe")
@@ -53,6 +60,7 @@ LOG_FILE = os.path.join(SCRIPT_DIR, "watchdog.log")
 HOTKEYS_FILE = os.path.join(SCRIPT_DIR, "hotkeys.json")
 PASSWORD_FILE = os.path.join(SCRIPT_DIR, "password.hash")
 SETTINGS_FILE = os.path.join(SCRIPT_DIR, "settings.json")
+STATS_FILE = os.path.join(SCRIPT_DIR, "watchdog_stats.json")
 
 # ────────────────────────────── LOG SWITCH ─────────────────────────────
 ENABLE_LOG_FILE = False
@@ -65,9 +73,13 @@ if VERBOSE:
 else:
     CHECK_INTERVAL_SEC = 2
     STALE_LIMIT_SEC = 30
-    RESET_COOLDOWN_SEC = 10
+    RESET_COOLDOWN_SEC = 20
 
 RESET_ATTEMPTS_MAX = 2
+
+# Clock tamper thresholds (seconds)
+CLOCK_TAMPER_THRESHOLD_SEC = 120     # >2min jump = suspicious
+CLOCK_SLEEP_THRESHOLD_SEC = 600      # >10min = likely sleep, ignore
 
 # ────────────────────────────── PASSWORD ───────────────────────────────
 DEFAULT_PASSWORD_HASH = hashlib.sha256("12321".encode()).hexdigest()
@@ -100,7 +112,6 @@ def load_password_hash() -> str:
     USING_DEFAULT_PASSWORD = True
     return DEFAULT_PASSWORD_HASH
 
-# ── CRITICAL: actually load the hash at startup (this was missing) ──
 PASSWORD_HASH = load_password_hash()
 
 # ────────────────────────────── DEFAULT HOTKEYS ────────────────────────
@@ -109,6 +120,7 @@ DEFAULT_HOTKEYS = {
     "manual_reset": "Ctrl+Alt+Shift+R",
     "verbose_mode": "Ctrl+Alt+Shift+O",
     "reset_hotkey": "Ctrl+Shift+9",
+    "close_tab_hotkey": "Ctrl+W",
 }
 
 # ────────────────────────────── DEFAULT SETTINGS (Browsers) ────────────
@@ -226,11 +238,96 @@ STATE = {
     "hotkey_ids": {},
     "hotkey_thread_id": 0,
     "browsers": dict(DEFAULT_BROWSERS),
+    "extensions_block_active": False,
 }
 
 STATE_LOCK = threading.Lock()
 HOTKEY_READY = threading.Event()
 MUTEX_HANDLE = None
+
+# ────────────────────────────── STATS ──────────────────────────────────
+STATS_LOCK = threading.Lock()
+
+def _today_key() -> str:
+    d = time.localtime()
+    return f"{d.tm_year:04d}-{d.tm_mon:02d}-{d.tm_mday:02d}"
+
+def _empty_stats() -> dict:
+    return {
+        "total": {
+            "uptimeSeconds": 0,
+            "minimizes": 0,
+            "resets": 0,
+            "extensionsBlocks": 0,
+            "clockTampers": 0,
+        },
+        "today": {
+            "date": _today_key(),
+            "uptimeSeconds": 0,
+            "minimizes": 0,
+            "resets": 0,
+            "extensionsBlocks": 0,
+            "clockTampers": 0,
+        },
+    }
+
+def load_stats() -> dict:
+    if not os.path.exists(STATS_FILE):
+        return _empty_stats()
+    try:
+        with open(STATS_FILE, "rb") as f:
+            raw = f.read()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+        data = json.loads(raw.decode("utf-8"))
+        # Ensure structure
+        if not isinstance(data, dict) or "total" not in data or "today" not in data:
+            return _empty_stats()
+        base = _empty_stats()
+        for section in ("total", "today"):
+            for k in base[section]:
+                if k in data[section]:
+                    base[section][k] = data[section][k]
+        return base
+    except Exception:
+        return _empty_stats()
+
+def save_stats(stats: dict) -> None:
+    try:
+        data = json.dumps(stats, indent=2, ensure_ascii=False)
+        with open(STATS_FILE, "w", encoding="utf-8", newline="\n") as f:
+            f.write(data)
+    except Exception:
+        pass
+
+STATS = load_stats()
+
+def stats_rollover_if_needed() -> None:
+    today = _today_key()
+    with STATS_LOCK:
+        if STATS["today"].get("date") != today:
+            STATS["today"] = {
+                "date": today,
+                "uptimeSeconds": 0,
+                "minimizes": 0,
+                "resets": 0,
+                "extensionsBlocks": 0,
+                "clockTampers": 0,
+            }
+            save_stats(STATS)
+
+def stats_inc(field: str, amount: int = 1) -> None:
+    stats_rollover_if_needed()
+    with STATS_LOCK:
+        STATS["total"][field] = STATS["total"].get(field, 0) + amount
+        STATS["today"][field] = STATS["today"].get(field, 0) + amount
+        save_stats(STATS)
+
+def stats_reset_all() -> None:
+    global STATS
+    with STATS_LOCK:
+        STATS = _empty_stats()
+        save_stats(STATS)
 
 # ────────────────────────────── HELPERS ────────────────────────────────
 def log(msg: str, verbose_only: bool = False) -> None:
@@ -280,8 +377,6 @@ def load_settings_from_file() -> dict:
     if not os.path.exists(SETTINGS_FILE):
         return dict(DEFAULT_BROWSERS)
     try:
-        # Read as bytes first and strip BOM explicitly — works regardless of
-        # whether the file was written by PowerShell (UTF-8 BOM) or Python (no BOM).
         with open(SETTINGS_FILE, "rb") as f:
             raw = f.read()
         if raw.startswith(b"\xef\xbb\xbf"):
@@ -404,6 +499,30 @@ def is_stopped_window() -> bool:
     user32.EnumWindows(WNDENUMPROC(cb), 0)
     return result[0]
 
+def is_extensions_page_visible() -> bool:
+    """Return True if any visible window of an active browser has
+    a title containing 'Extensions' or 'Επεκτάσεις' (case-insensitive)."""
+    found = [False]
+    active_browsers = get_active_browsers()
+
+    def cb(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        pname = process_name_of_window(hwnd)
+        if pname not in active_browsers:
+            return True
+        title = get_window_title(hwnd)
+        if not title:
+            return True
+        low = title.lower()
+        if "extensions" in low or "επεκτάσεις" in low:
+            found[0] = True
+            return False
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return found[0]
+
 def minimize_chromium_windows() -> int:
     count = 0
     active_browsers = get_active_browsers()
@@ -504,8 +623,51 @@ def trigger_reset():
         return False
     if send_reset_hotkey():
         log("   Reset hotkey sent", verbose_only=True)
+        stats_inc("resets", 1)
         return True
     return False
+
+def close_extensions_tab() -> bool:
+    """Close the currently focused tab (assumed to be the Extensions page)
+    by sending the configurable close_tab_hotkey. Does NOT minimize the
+    browser and does NOT trigger the warning frame."""
+    log("   🔧 Closing Extensions tab via hotkey...", verbose_only=True)
+    if not bring_browser_foreground():
+        log("   ⚠️ No browser to close tab", verbose_only=True)
+        return False
+
+    with STATE_LOCK:
+        hotkey_text = STATE["hotkeys"].get("close_tab_hotkey", "Ctrl+W")
+
+    parts = hotkey_text.split("+")
+    sendkey_str = ""
+    for p in parts:
+        p = p.strip().upper()
+        if p in ("CTRL", "CONTROL"):
+            sendkey_str += "^"
+        elif p == "ALT":
+            sendkey_str += "%"
+        elif p == "SHIFT":
+            sendkey_str += "+"
+        elif len(p) == 1:
+            sendkey_str += p.lower()
+
+    cmd = f"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{sendkey_str}')"
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", cmd],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            log(f"   ⚠️ PowerShell SendKeys failed (rc={result.returncode})", verbose_only=True)
+            return False
+        log("   Close-tab hotkey sent", verbose_only=True)
+        stats_inc("extensionsBlocks", 1)
+        return True
+    except Exception as e:
+        log(f"   ⚠️ SendKeys exception: {e}", verbose_only=True)
+        return False
 
 # ────────────────────────────── HOTKEY REGISTRATION ────────────────────
 def register_all_hotkeys() -> dict:
@@ -522,7 +684,7 @@ def register_all_hotkeys() -> dict:
 
     next_id = 100
     for name, hk_text in hotkeys.items():
-        if name == "reset_hotkey":
+        if name in ("reset_hotkey", "close_tab_hotkey"):
             continue
         parsed = parse_hotkey(hk_text)
         if parsed is None:
@@ -556,6 +718,10 @@ def watchdog_loop():
     in_reset_mode = False
     tick_count = 0
 
+    # Clock tamper tracking
+    last_monotonic = time.monotonic()
+    last_wall = time.time()
+
     while True:
         with STATE_LOCK:
             if not STATE["running"]:
@@ -563,7 +729,32 @@ def watchdog_loop():
                 break
             paused = STATE["paused"]
             typing = STATE["typing"]
-            gave_up = STATE["gave_up"]
+
+        # Clock tamper check (always, even when paused/typing)
+        now_mono = time.monotonic()
+        now_wall = time.time()
+        delta_mono = now_mono - last_monotonic
+        delta_wall = now_wall - last_wall
+        last_monotonic = now_mono
+        last_wall = now_wall
+
+        diff = abs(delta_wall - delta_mono)
+        if CLOCK_TAMPER_THRESHOLD_SEC < diff < CLOCK_SLEEP_THRESHOLD_SEC:
+            log(f"🚨 Clock tamper detected! wall={delta_wall:.1f}s mono={delta_mono:.1f}s diff={diff:.1f}s")
+            stats_inc("clockTampers", 1)
+            n = minimize_chromium_windows()
+            log(f"   Minimized {n} window(s) due to clock tamper")
+            with STATE_LOCK:
+                STATE["minimized"] = True
+                STATE["show_gui"] = True
+            last_monotonic = time.monotonic()
+            last_wall = time.time()
+
+        # Uptime accumulation
+        stats_rollover_if_needed()
+        with STATS_LOCK:
+            STATS["total"]["uptimeSeconds"] = STATS["total"].get("uptimeSeconds", 0) + CHECK_INTERVAL_SEC
+            STATS["today"]["uptimeSeconds"] = STATS["today"].get("uptimeSeconds", 0) + CHECK_INTERVAL_SEC
 
         if paused:
             time.sleep(CHECK_INTERVAL_SEC)
@@ -587,12 +778,29 @@ def watchdog_loop():
                     STATE["idle"] = 0
                     STATE["minimized"] = False
                     STATE["gave_up"] = False
+                    STATE["extensions_block_active"] = False
                 reset_attempts = 0
                 in_reset_mode = False
                 last_change_wall = now
                 log("🚫 No browser running — skipping", verbose_only=True)
                 time.sleep(CHECK_INTERVAL_SEC)
                 continue
+
+            # Step 1.5: Anti-Tamper — Extensions page visible → close the tab silently
+            if is_extensions_page_visible():
+                with STATE_LOCK:
+                    already = STATE.get("extensions_block_active", False)
+                if not already:
+                    log("🚨 Extensions page detected — closing tab (anti-tamper)")
+                    with STATE_LOCK:
+                        STATE["extensions_block_active"] = True
+                    close_extensions_tab()
+                time.sleep(CHECK_INTERVAL_SEC)
+                continue
+            else:
+                with STATE_LOCK:
+                    if STATE.get("extensions_block_active", False):
+                        STATE["extensions_block_active"] = False
 
             # Step 2: check if extension is "Stopped"
             if is_stopped_window():
@@ -639,10 +847,12 @@ def watchdog_loop():
                     log(f"⏸️  Timer unchanged: {timer_str}  idle={idle:.1f}s / {STALE_LIMIT_SEC}s", verbose_only=True)
 
                     if idle >= STALE_LIMIT_SEC:
-                        if gave_up:
+                        if STATE.get("gave_up", False):
                             log(f"⚠️ gave_up=True → MINIMIZE (no reset)")
                             n = minimize_chromium_windows()
                             log(f"   Minimized {n} window(s)")
+                            if n > 0:
+                                stats_inc("minimizes", 1)
                             with STATE_LOCK:
                                 STATE["minimized"] = True
                                 STATE["show_gui"] = True
@@ -670,6 +880,8 @@ def watchdog_loop():
                                     log(f"⚠️ Failed after resets → MINIMIZE + GUI")
                                     n = minimize_chromium_windows()
                                     log(f"   Minimized {n} window(s)")
+                                    if n > 0:
+                                        stats_inc("minimizes", 1)
                                     with STATE_LOCK:
                                         STATE["minimized"] = True
                                         STATE["show_gui"] = True
@@ -678,7 +890,6 @@ def watchdog_loop():
                                         STATE["gave_up"] = True
                                     in_reset_mode = False
                                     reset_attempts = 0
-                                    gave_up = True
                                     last_change_wall = now
             else:
                 idle = now - last_change_wall
@@ -689,10 +900,12 @@ def watchdog_loop():
                 log(f"❌ Break Timer window not found  idle={idle:.1f}s / {STALE_LIMIT_SEC}s", verbose_only=True)
 
                 if idle >= STALE_LIMIT_SEC:
-                    if gave_up:
+                    if STATE.get("gave_up", False):
                         log(f"⚠️ gave_up=True → MINIMIZE (no reset)")
                         n = minimize_chromium_windows()
                         log(f"   Minimized {n} window(s)")
+                        if n > 0:
+                            stats_inc("minimizes", 1)
                         with STATE_LOCK:
                             STATE["minimized"] = True
                             STATE["show_gui"] = True
@@ -720,6 +933,8 @@ def watchdog_loop():
                                 log(f"⚠️ Failed → MINIMIZE + GUI")
                                 n = minimize_chromium_windows()
                                 log(f"   Minimized {n} window(s)")
+                                if n > 0:
+                                    stats_inc("minimizes", 1)
                                 with STATE_LOCK:
                                     STATE["minimized"] = True
                                     STATE["show_gui"] = True
@@ -728,7 +943,6 @@ def watchdog_loop():
                                     STATE["gave_up"] = True
                                 in_reset_mode = False
                                 reset_attempts = 0
-                                gave_up = True
                                 last_change_wall = now
 
         except Exception as e:
@@ -742,7 +956,7 @@ class WatchdogGUI:
         self.root = root
         self._alive = True
         self.root.title("Break Timer Watchdog")
-        self.root.geometry("480x500")
+        self.root.geometry("480x560")
         self.root.resizable(False, False)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_click)
         self.root.attributes("-topmost", True)
@@ -842,7 +1056,7 @@ class WatchdogGUI:
         tk.Label(status_frame, text="Password:", bg="#f0f0f0", font=("Segoe UI", 10)).pack(anchor="w")
         self.password_entry = tk.Entry(status_frame, show="*", font=("Segoe UI", 11))
         self.password_entry.pack(fill="x", pady=(5, 10))
-        self.password_entry.bind("<Return>", lambda e: self.on_pause())
+        self.password_entry.bind("<Return>", lambda e: self.on_pause_resume())
         self.password_entry.bind("<FocusIn>", lambda e: self.set_typing(True))
         self.password_entry.bind("<FocusOut>", lambda e: self.set_typing(False))
 
@@ -856,7 +1070,7 @@ class WatchdogGUI:
         btn_frame.pack(fill="x", pady=(0, 5))
 
         self.pause_btn = tk.Button(
-            btn_frame, text="Pause", command=self.on_pause,
+            btn_frame, text="Pause", command=self.on_pause_resume,
             bg="#f39c12", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=8, pady=8
         )
         self.pause_btn.pack(side="left", fill="x", expand=True, padx=(0, 3))
@@ -873,7 +1087,7 @@ class WatchdogGUI:
         )
         self.close_btn.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-        # ── Main warning box (hidden when W8/W9 is active) ──
+        # ── Main warning box (hidden when W8/W9 active or when paused) ──
         self.warn_box = tk.Frame(status_frame, bg="#fdf2e9", padx=10, pady=10, relief="ridge", bd=1)
 
         tk.Label(self.warn_box, text="⚠️ DO NOT TOUCH THE EXTENSION", font=("Segoe UI", 10, "bold"), bg="#fdf2e9", fg="#c0392b").pack(anchor="w")
@@ -889,13 +1103,79 @@ class WatchdogGUI:
             justify="left", wraplength=400
         ).pack(anchor="w", pady=(5, 0))
 
-        # Show the warn_box immediately ONLY if no config warning (W8/W9) is active.
-        # Otherwise leave it unpacked — update_display() will show it later when fixed.
-        if not (USING_DEFAULT_PASSWORD or _no_browsers):
+# ── Stats frame (hidden by default; only shown when paused) ──
+        self.stats_frame = tk.Frame(status_frame, bg="#eaf2fb", padx=10, pady=10, relief="ridge", bd=1)
+        tk.Label(
+            self.stats_frame, text="📊 Watchdog Stats",
+            font=("Segoe UI", 10, "bold"), bg="#eaf2fb", fg="#1e2a38"
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.stats_labels = {}
+
+        # Two side-by-side columns inside a single container
+        cols_row = tk.Frame(self.stats_frame, bg="#eaf2fb")
+        cols_row.pack(fill="x", pady=(0, 6))
+        cols_row.grid_columnconfigure(0, weight=1)
+        cols_row.grid_columnconfigure(1, weight=1)
+
+        # ── Left column: Uptime, Minimizes, Resets ──
+        left_col = tk.Frame(cols_row, bg="#eaf2fb")
+        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+
+        left_header = tk.Frame(left_col, bg="#eaf2fb")
+        left_header.pack(fill="x")
+        tk.Label(left_header, text="", bg="#eaf2fb", font=("Segoe UI", 8)).pack(side="left", expand=True, fill="x")
+        tk.Label(left_header, text="Today", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(4, 2))
+        tk.Label(left_header, text="Total", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(2, 0))
+
+        for key, label in [("uptime", "Uptime:"), ("minimizes", "Minimizes:"), ("resets", "Resets:")]:
+            row = tk.Frame(left_col, bg="#eaf2fb")
+            row.pack(fill="x", pady=1)
+            tk.Label(row, text=label, bg="#eaf2fb", fg="#333", font=("Segoe UI", 9), anchor="w").pack(side="left")
+            total_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            total_lbl.pack(side="right", padx=(2, 0))
+            today_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            today_lbl.pack(side="right", padx=(4, 2))
+            self.stats_labels[key] = (today_lbl, total_lbl)
+
+        # ── Right column: Ext. blocks, Clock tampers + Delete Stats ──
+        right_col = tk.Frame(cols_row, bg="#eaf2fb")
+        right_col.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        right_header = tk.Frame(right_col, bg="#eaf2fb")
+        right_header.pack(fill="x")
+        tk.Label(right_header, text="", bg="#eaf2fb", font=("Segoe UI", 8)).pack(side="left", expand=True, fill="x")
+        tk.Label(right_header, text="Today", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(4, 2))
+        tk.Label(right_header, text="Total", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(2, 0))
+
+        for key, label in [("extensionsBlocks", "Ext. blocks:"), ("clockTampers", "Clock tampers:")]:
+            row = tk.Frame(right_col, bg="#eaf2fb")
+            row.pack(fill="x", pady=1)
+            tk.Label(row, text=label, bg="#eaf2fb", fg="#333", font=("Segoe UI", 9), anchor="w").pack(side="left")
+            total_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            total_lbl.pack(side="right", padx=(2, 0))
+            today_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            today_lbl.pack(side="right", padx=(4, 2))
+            self.stats_labels[key] = (today_lbl, total_lbl)
+
+        # Delete Stats button — placed under the right column
+        self.delete_stats_btn = tk.Button(
+            right_col, text="🗑️ Delete Stats", command=self.on_delete_stats,
+            bg="#e74c3c", fg="white", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=6, pady=5
+        )
+        self.delete_stats_btn.pack(fill="x", pady=(8, 0))
+
+        # State flags
+        self._warn_box_visible = False
+        self._stats_visible = False
+
+        # Initial state: show warn_box only if no W8/W9 and not paused
+        with STATE_LOCK:
+            _paused = STATE["paused"]
+        if not (USING_DEFAULT_PASSWORD or _no_browsers) and not _paused:
             self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
             self._warn_box_visible = True
-        else:
-            self._warn_box_visible = False
 
     def _build_hotkeys_tab(self):
         frame = tk.Frame(self.tab_hotkeys, bg="#f0f0f0", padx=15, pady=15)
@@ -907,7 +1187,7 @@ class WatchdogGUI:
         ).pack(anchor="w", pady=(0, 10))
 
         tk.Label(
-            frame, text="Format: Ctrl+Alt+Shift+Q  (use + between keys)\nSupported: Ctrl, Alt, Shift, Win, A-Z, 0-9, F1-F12, Space, Tab, Enter, Esc",
+            frame, text="Format: Ctrl+Alt+Shift+Q  (use + between keys)\nSupported: Ctrl, Alt, Shift, Win, A-Z, 0-9, F1-F12, Space, Tab, Enter, Esc\nClose Tab Hotkey: used to auto-close the Extensions page (set to match your browser's close-tab shortcut).",
             font=("Segoe UI", 8), bg="#f0f0f0", fg="#666", justify="left"
         ).pack(anchor="w", pady=(0, 15))
 
@@ -917,6 +1197,7 @@ class WatchdogGUI:
             "manual_reset": "Manual Reset:",
             "verbose_mode": "Verbose Mode:",
             "reset_hotkey": "Ext. Reset Hotkey:",
+            "close_tab_hotkey": "Close Tab Hotkey:",
         }
 
         for key, label_text in labels.items():
@@ -1080,6 +1361,8 @@ class WatchdogGUI:
         with STATE_LOCK:
             ids = dict(STATE["hotkey_ids"])
         expected = {"toggle_gui", "manual_reset", "verbose_mode"}
+        # Note: close_tab_hotkey and reset_hotkey are NOT global hotkeys — they are
+        # sent to the browser via SendKeys and therefore not in STATE["hotkey_ids"].
         failed = [n for n in expected if n not in ids]
         if failed:
             self.hotkey_status_label.config(
@@ -1129,6 +1412,32 @@ class WatchdogGUI:
         else:
             self.root.withdraw()
 
+    def _fmt_uptime(self, seconds: int) -> str:
+        seconds = max(0, int(seconds))
+        h = seconds // 3600
+        m = (seconds % 3600) // 60
+        if h > 0:
+            return f"{h}h {m}m"
+        return f"{m}m"
+
+    def _update_stats_labels(self):
+        with STATS_LOCK:
+            today = dict(STATS.get("today", {}))
+            total = dict(STATS.get("total", {}))
+        for key, (today_lbl, total_lbl) in self.stats_labels.items():
+            if key == "uptime":
+                today_lbl.config(text=self._fmt_uptime(today.get("uptimeSeconds", 0)))
+                total_lbl.config(text=self._fmt_uptime(total.get("uptimeSeconds", 0)))
+            else:
+                today_lbl.config(text=str(today.get(key, 0)))
+                total_lbl.config(text=str(total.get(key, 0)))
+
+    def on_delete_stats(self):
+        if not messagebox.askyesno("Delete Stats", "Are you sure you want to delete all stats?"):
+            return
+        stats_reset_all()
+        self._update_stats_labels()
+
     def update_display(self):
         if not self._alive:
             return
@@ -1158,6 +1467,13 @@ class WatchdogGUI:
             self.timer_label.config(text=last_timer or "—")
             self.idle_label.config(text=f"{idle:.1f}s / {STALE_LIMIT_SEC}s")
 
+            # Pause / Resume button label & color
+            if paused:
+                self.pause_btn.config(text="▶️ Resume", bg="#2ecc71")
+            else:
+                self.pause_btn.config(text="Pause", bg="#f39c12")
+
+            # warning_frame (minimized)
             if minimized and not self._warning_visible:
                 self.warning_frame.pack(fill="x", pady=10)
                 self._warning_visible = True
@@ -1165,8 +1481,11 @@ class WatchdogGUI:
                 self.warning_frame.pack_forget()
                 self._warning_visible = False
 
-            # ── Hide warn_box when any config warning (W8/W9) is active ──
-            should_hide_warn_box = USING_DEFAULT_PASSWORD or _no_browsers
+            # ── Decide what to show in the bottom area ──
+            should_hide_warn_box = paused or USING_DEFAULT_PASSWORD or _no_browsers
+            should_show_stats = paused
+
+            # warn_box
             if should_hide_warn_box and self._warn_box_visible:
                 self.warn_box.pack_forget()
                 self._warn_box_visible = False
@@ -1174,11 +1493,24 @@ class WatchdogGUI:
                 self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
                 self._warn_box_visible = True
 
+            # stats_frame
+            if should_show_stats and not self._stats_visible:
+                self.stats_frame.pack(fill="both", expand=True, pady=(15, 0))
+                self._stats_visible = True
+                self._update_stats_labels()
+            elif not should_show_stats and self._stats_visible:
+                self.stats_frame.pack_forget()
+                self._stats_visible = False
+
+            # Refresh stats labels periodically when visible
+            if self._stats_visible:
+                self._update_stats_labels()
+
             self.root.after(200, self.update_display)
         except tk.TclError:
             self._alive = False
 
-    def on_pause(self):
+    def on_pause_resume(self):
         pw = self.password_entry.get()
         if not pw:
             self.action_label.config(text="⚠️ Enter password first", fg="#e74c3c")
@@ -1187,9 +1519,14 @@ class WatchdogGUI:
             self.action_label.config(text="❌ Wrong password", fg="#e74c3c")
             return
         with STATE_LOCK:
-            STATE["paused"] = True
-        self.action_label.config(text="⏸️ Paused — watchdog stopped.", fg="#f39c12")
-        self.status_label.config(text="⏸️ Paused", fg="#f39c12")
+            STATE["paused"] = not STATE["paused"]
+            now_paused = STATE["paused"]
+        if now_paused:
+            self.action_label.config(text="⏸️ Paused — watchdog stopped.", fg="#f39c12")
+            self.status_label.config(text="⏸️ Paused", fg="#f39c12")
+        else:
+            self.action_label.config(text="▶️ Resumed — watchdog active.", fg="#27ae60")
+            self.status_label.config(text="✅ Running", fg="#27ae60")
 
     def on_restart(self):
         pw = self.password_entry.get()
@@ -1200,7 +1537,7 @@ class WatchdogGUI:
             STATE["running"] = False
         self._alive = False
         self.root.destroy()
-        time.sleep(0.4)  # let the old process release the mutex
+        time.sleep(0.4)
         if getattr(sys, 'frozen', False):
             subprocess.Popen([sys.executable], creationflags=subprocess.CREATE_NO_WINDOW)
         else:
@@ -1270,7 +1607,7 @@ def acquire_single_instance() -> bool:
     global MUTEX_HANDLE
     MUTEX_HANDLE = kernel32.CreateMutexW(None, False, "Global\\BreakTimerWatchdog")
     if not MUTEX_HANDLE:
-        return True  # if we can't create it, don't block
+        return True
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return False
     return True
@@ -1278,7 +1615,6 @@ def acquire_single_instance() -> bool:
 # ────────────────────────────── MAIN ───────────────────────────────────
 def main():
     if not acquire_single_instance():
-        # Another instance is already running — exit silently
         if VERBOSE:
             print("Another watchdog instance is already running.", flush=True)
         sys.exit(0)

@@ -1,5 +1,5 @@
 """
-watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματος με GUI (LITE)
+watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματος με GUI (LITE) v5.0
 
 Συντομεύσεις πληκτρολογίου (προεπιλεγμένες, ρυθμιζόμενες μέσω GUI):
 - Ctrl+Alt+Shift+Q → εναλλαγή GUI (εμφάνιση/απόκρυψη)
@@ -11,8 +11,8 @@ watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματ�
 - Αν τρέχει επιλεγμένος browser και δεν βρεθεί παράθυρο χρονοδιακόπτη → ΕΠΑΝΑΦΟΡΑ #1 → ΕΠΑΝΑΦΟΡΑ #2 → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ (μία φορά) → GUI
 - Αν ανακάμψει ο χρονοδιακόπτης → gave_up = False (ο κύκλος ξεκινά ξανά)
 - Το GUI μένει ΑΝΟΙΧΤΟ μετά την ελαχιστοποίηση
-- 3 κουμπιά: Παύση, Επανεκκίνηση, Κλείσιμο
-- ΧΩΡΙΣ messagebox — αλλάζει μόνο το χρώμα της ετικέτας κατάστασης
+- 3 κουμπιά: Παύση/Συνέχεια, Επανεκκίνηση, Κλείσιμο
+- ΧΩΡΙΣ messagebox — αλλάζει μόνο το χρώμα της ετικέτας κατάστασης (εκτός από επιβεβαίωση Delete Stats)
 - Ο κωδικός ΠΑΡΑΜΕΝΕΙ στο πεδίο μετά την Παύση
 - Το Watchdog ΚΑΝΕΙ ΠΑΥΣΗ όσο πληκτρολογείται κωδικός (εστίαση στο password_entry)
 - Αν ΔΕΝ τρέχει κανένας browser → δεν κάνει τίποτα
@@ -21,6 +21,14 @@ watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματ�
 ΑΣΦΑΛΕΙΑ:
 - Ο κωδικός αποθηκεύεται ως κατακερματισμός SHA-256 (ποτέ σε απλό κείμενο)
 - Το hash του κωδικού φορτώνεται από το password.hash (δημιουργείται από το setup.py)
+
+ΝΕΑ στο v5.0:
+- Anti-Tamper: άμεση ελαχιστοποίηση όταν ο browser δείχνει τη σελίδα chrome://extensions
+- Clock Tamper Check: ανιχνεύει χειροκίνητες αλλαγές ρολογιού συστήματος (>2 λεπτά)
+- Stats Tab: αναλυτικά στατιστικά (uptime, minimizes, resets, extensions blocks, clock tampers)
+  που εμφανίζονται ΜΟΝΟ όταν είναι Paused, αντικαθιστώντας το πλαίσιο προειδοποίησης.
+  Περιλαμβάνει κουμπί Delete Stats.
+- Τα στατιστικά αποθηκεύονται στο watchdog_stats.json (UTF-8 χωρίς BOM)
 
 Αν τρέξει ως .py  → ΛΕΙΤΟΥΡΓΙΑ ΔΟΚΙΜΗΣ: εκτυπώσεις + γρήγορα διαστήματα
 Αν τρέξει ως .pyw → ΠΑΡΑΓΩΓΗ: χωρίς εκτυπώσεις + κανονικά διαστήματα
@@ -37,7 +45,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 # ────────────────────────────── ΔΟΚΙΜΗ vs ΠΑΡΑΓΩΓΗ ────────────────────
 IS_PYW = sys.argv[0].lower().endswith(".pyw") or sys.argv[0].lower().endswith(".exe")
@@ -53,6 +61,7 @@ LOG_FILE = os.path.join(SCRIPT_DIR, "watchdog.log")
 HOTKEYS_FILE = os.path.join(SCRIPT_DIR, "hotkeys.json")
 PASSWORD_FILE = os.path.join(SCRIPT_DIR, "password.hash")
 SETTINGS_FILE = os.path.join(SCRIPT_DIR, "settings.json")
+STATS_FILE = os.path.join(SCRIPT_DIR, "watchdog_stats.json")
 
 # ────────────────────────────── ΔΙΑΚΟΠΤΗΣ LOG ──────────────────────────
 ENABLE_LOG_FILE = False
@@ -65,16 +74,18 @@ if VERBOSE:
 else:
     CHECK_INTERVAL_SEC = 2
     STALE_LIMIT_SEC = 30
-    RESET_COOLDOWN_SEC = 10
+    RESET_COOLDOWN_SEC = 20
 
 RESET_ATTEMPTS_MAX = 2
+
+CLOCK_TAMPER_THRESHOLD_SEC = 120
+CLOCK_SLEEP_THRESHOLD_SEC = 600
 
 # ────────────────────────────── ΚΩΔΙΚΟΣ ─────────────────────────────────
 DEFAULT_PASSWORD_HASH = hashlib.sha256("12321".encode()).hexdigest()
 USING_DEFAULT_PASSWORD = False
 
 def _log_early(msg: str) -> None:
-    """Log helper usable before `log()` is defined / STATE exists."""
     line = f"[{time.strftime('%H:%M:%S')}] {msg}"
     if VERBOSE:
         print(line, flush=True)
@@ -100,7 +111,6 @@ def load_password_hash() -> str:
     USING_DEFAULT_PASSWORD = True
     return DEFAULT_PASSWORD_HASH
 
-# ── ΚΡΙΣΙΜΟ: φόρτωση του hash στην εκκίνηση (έλειπε) ──
 PASSWORD_HASH = load_password_hash()
 
 # ────────────────────────────── ΠΡΟΕΠΙΛΕΓΜΕΝΕΣ ΣΥΝΤΟΜΕΥΣΕΙΣ ──────────────
@@ -109,6 +119,7 @@ DEFAULT_HOTKEYS = {
     "manual_reset": "Ctrl+Alt+Shift+R",
     "verbose_mode": "Ctrl+Alt+Shift+O",
     "reset_hotkey": "Ctrl+Shift+9",
+    "close_tab_hotkey": "Ctrl+W",
 }
 
 # ────────────────────────────── ΠΡΟΕΠΙΛΕΓΜΕΝΕΣ ΡΥΘΜΙΣΕΙΣ (Browsers) ──────
@@ -226,11 +237,95 @@ STATE = {
     "hotkey_ids": {},
     "hotkey_thread_id": 0,
     "browsers": dict(DEFAULT_BROWSERS),
+    "extensions_block_active": False,
 }
 
 STATE_LOCK = threading.Lock()
 HOTKEY_READY = threading.Event()
 MUTEX_HANDLE = None
+
+# ────────────────────────────── ΣΤΑΤΙΣΤΙΚΑ ─────────────────────────────
+STATS_LOCK = threading.Lock()
+
+def _today_key() -> str:
+    d = time.localtime()
+    return f"{d.tm_year:04d}-{d.tm_mon:02d}-{d.tm_mday:02d}"
+
+def _empty_stats() -> dict:
+    return {
+        "total": {
+            "uptimeSeconds": 0,
+            "minimizes": 0,
+            "resets": 0,
+            "extensionsBlocks": 0,
+            "clockTampers": 0,
+        },
+        "today": {
+            "date": _today_key(),
+            "uptimeSeconds": 0,
+            "minimizes": 0,
+            "resets": 0,
+            "extensionsBlocks": 0,
+            "clockTampers": 0,
+        },
+    }
+
+def load_stats() -> dict:
+    if not os.path.exists(STATS_FILE):
+        return _empty_stats()
+    try:
+        with open(STATS_FILE, "rb") as f:
+            raw = f.read()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+        data = json.loads(raw.decode("utf-8"))
+        if not isinstance(data, dict) or "total" not in data or "today" not in data:
+            return _empty_stats()
+        base = _empty_stats()
+        for section in ("total", "today"):
+            for k in base[section]:
+                if k in data[section]:
+                    base[section][k] = data[section][k]
+        return base
+    except Exception:
+        return _empty_stats()
+
+def save_stats(stats: dict) -> None:
+    try:
+        data = json.dumps(stats, indent=2, ensure_ascii=False)
+        with open(STATS_FILE, "w", encoding="utf-8", newline="\n") as f:
+            f.write(data)
+    except Exception:
+        pass
+
+STATS = load_stats()
+
+def stats_rollover_if_needed() -> None:
+    today = _today_key()
+    with STATS_LOCK:
+        if STATS["today"].get("date") != today:
+            STATS["today"] = {
+                "date": today,
+                "uptimeSeconds": 0,
+                "minimizes": 0,
+                "resets": 0,
+                "extensionsBlocks": 0,
+                "clockTampers": 0,
+            }
+            save_stats(STATS)
+
+def stats_inc(field: str, amount: int = 1) -> None:
+    stats_rollover_if_needed()
+    with STATS_LOCK:
+        STATS["total"][field] = STATS["total"].get(field, 0) + amount
+        STATS["today"][field] = STATS["today"].get(field, 0) + amount
+        save_stats(STATS)
+
+def stats_reset_all() -> None:
+    global STATS
+    with STATS_LOCK:
+        STATS = _empty_stats()
+        save_stats(STATS)
 
 # ────────────────────────────── ΒΟΗΘΗΤΙΚΕΣ ΣΥΝΑΡΤΗΣΕΙΣ ───────────────────
 def log(msg: str, verbose_only: bool = False) -> None:
@@ -280,8 +375,6 @@ def load_settings_from_file() -> dict:
     if not os.path.exists(SETTINGS_FILE):
         return dict(DEFAULT_BROWSERS)
     try:
-        # Διαβάζουμε πρώτα ως bytes και αφαιρούμε χειροκίνητα το BOM —
-        # δουλεύει είτε το αρχείο γράφτηκε από PowerShell (UTF-8 BOM) είτε από Python (χωρίς BOM).
         with open(SETTINGS_FILE, "rb") as f:
             raw = f.read()
         if raw.startswith(b"\xef\xbb\xbf"):
@@ -404,6 +497,30 @@ def is_stopped_window() -> bool:
     user32.EnumWindows(WNDENUMPROC(cb), 0)
     return result[0]
 
+def is_extensions_page_visible() -> bool:
+    """Επιστρέφει True αν οποιοδήποτε ορατό παράθυρο επιλεγμένου browser
+    έχει τίτλο που περιέχει 'Extensions' ή 'Επεκτάσεις' (case-insensitive)."""
+    found = [False]
+    active_browsers = get_active_browsers()
+
+    def cb(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        pname = process_name_of_window(hwnd)
+        if pname not in active_browsers:
+            return True
+        title = get_window_title(hwnd)
+        if not title:
+            return True
+        low = title.lower()
+        if "extensions" in low or "επεκτάσεις" in low:
+            found[0] = True
+            return False
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return found[0]
+
 def minimize_chromium_windows() -> int:
     count = 0
     active_browsers = get_active_browsers()
@@ -504,8 +621,51 @@ def trigger_reset():
         return False
     if send_reset_hotkey():
         log("   Η συντόμευση επαναφοράς εστάλη", verbose_only=True)
+        stats_inc("resets", 1)
         return True
     return False
+
+def close_extensions_tab() -> bool:
+    """Κλείνει την τρέχουσα ενεργή καρτέλα (υποτίθεται η σελίδα Επεκτάσεων)
+    στέλνοντας το ρυθμιζόμενο close_tab_hotkey. ΔΕΝ ελαχιστοποιεί τον browser
+    και ΔΕΝ ενεργοποιεί το πλαίσιο προειδοποίησης."""
+    log("   🔧 Κλείσιμο καρτέλας Επεκτάσεων μέσω συντόμευσης...", verbose_only=True)
+    if not bring_browser_foreground():
+        log("   ⚠️ Δεν υπάρχει browser για κλείσιμο καρτέλας", verbose_only=True)
+        return False
+
+    with STATE_LOCK:
+        hotkey_text = STATE["hotkeys"].get("close_tab_hotkey", "Ctrl+W")
+
+    parts = hotkey_text.split("+")
+    sendkey_str = ""
+    for p in parts:
+        p = p.strip().upper()
+        if p in ("CTRL", "CONTROL"):
+            sendkey_str += "^"
+        elif p == "ALT":
+            sendkey_str += "%"
+        elif p == "SHIFT":
+            sendkey_str += "+"
+        elif len(p) == 1:
+            sendkey_str += p.lower()
+
+    cmd = f"Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{sendkey_str}')"
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", cmd],
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            capture_output=True,
+        )
+        if result.returncode != 0:
+            log(f"   ⚠️ Το PowerShell SendKeys απέτυχε (rc={result.returncode})", verbose_only=True)
+            return False
+        log("   Η συντόμευση κλεισίματος καρτέλας εστάλη", verbose_only=True)
+        stats_inc("extensionsBlocks", 1)
+        return True
+    except Exception as e:
+        log(f"   ⚠️ Εξαίρεση SendKeys: {e}", verbose_only=True)
+        return False
 
 # ────────────────────────────── ΕΓΓΡΑΦΗ ΣΥΝΤΟΜΕΥΣΕΩΝ ──────────────────
 def register_all_hotkeys() -> dict:
@@ -522,7 +682,7 @@ def register_all_hotkeys() -> dict:
 
     next_id = 100
     for name, hk_text in hotkeys.items():
-        if name == "reset_hotkey":
+        if name in ("reset_hotkey", "close_tab_hotkey"):
             continue
         parsed = parse_hotkey(hk_text)
         if parsed is None:
@@ -556,6 +716,9 @@ def watchdog_loop():
     in_reset_mode = False
     tick_count = 0
 
+    last_monotonic = time.monotonic()
+    last_wall = time.time()
+
     while True:
         with STATE_LOCK:
             if not STATE["running"]:
@@ -563,7 +726,30 @@ def watchdog_loop():
                 break
             paused = STATE["paused"]
             typing = STATE["typing"]
-            gave_up = STATE["gave_up"]
+
+        now_mono = time.monotonic()
+        now_wall = time.time()
+        delta_mono = now_mono - last_monotonic
+        delta_wall = now_wall - last_wall
+        last_monotonic = now_mono
+        last_wall = now_wall
+
+        diff = abs(delta_wall - delta_mono)
+        if CLOCK_TAMPER_THRESHOLD_SEC < diff < CLOCK_SLEEP_THRESHOLD_SEC:
+            log(f"🚨 Ανιχνεύθηκε αλλαγή ρολογιού! wall={delta_wall:.1f}δ mono={delta_mono:.1f}δ diff={diff:.1f}δ")
+            stats_inc("clockTampers", 1)
+            n = minimize_chromium_windows()
+            log(f"   Ελαχιστοποιήθηκαν {n} παράθυρα λόγω αλλαγής ρολογιού")
+            with STATE_LOCK:
+                STATE["minimized"] = True
+                STATE["show_gui"] = True
+            last_monotonic = time.monotonic()
+            last_wall = time.time()
+
+        stats_rollover_if_needed()
+        with STATS_LOCK:
+            STATS["total"]["uptimeSeconds"] = STATS["total"].get("uptimeSeconds", 0) + CHECK_INTERVAL_SEC
+            STATS["today"]["uptimeSeconds"] = STATS["today"].get("uptimeSeconds", 0) + CHECK_INTERVAL_SEC
 
         if paused:
             time.sleep(CHECK_INTERVAL_SEC)
@@ -580,13 +766,13 @@ def watchdog_loop():
         try:
             now = time.time()
 
-            # Βήμα 1: Έλεγχος αν τρέχει επιλεγμένος browser
             if not is_any_browser_process_running():
                 with STATE_LOCK:
                     STATE["last_timer"] = "(κλειστός browser)"
                     STATE["idle"] = 0
                     STATE["minimized"] = False
                     STATE["gave_up"] = False
+                    STATE["extensions_block_active"] = False
                 reset_attempts = 0
                 in_reset_mode = False
                 last_change_wall = now
@@ -594,7 +780,21 @@ def watchdog_loop():
                 time.sleep(CHECK_INTERVAL_SEC)
                 continue
 
-            # Βήμα 2: Έλεγχος αν είναι στο "Stopped"
+            if is_extensions_page_visible():
+                with STATE_LOCK:
+                    already = STATE.get("extensions_block_active", False)
+                if not already:
+                    log("🚨 Ανιχνεύθηκε σελίδα Επεκτάσεων — κλείσιμο καρτέλας (anti-tamper)")
+                    with STATE_LOCK:
+                        STATE["extensions_block_active"] = True
+                    close_extensions_tab()
+                time.sleep(CHECK_INTERVAL_SEC)
+                continue
+            else:
+                with STATE_LOCK:
+                    if STATE.get("extensions_block_active", False):
+                        STATE["extensions_block_active"] = False
+
             if is_stopped_window():
                 with STATE_LOCK:
                     STATE["last_timer"] = "⏸️ Σταματημένο"
@@ -607,7 +807,6 @@ def watchdog_loop():
                 time.sleep(CHECK_INTERVAL_SEC)
                 continue
 
-            # Βήμα 3: Αναζήτηση του παραθύρου χρονοδιακόπτη
             found, timer_str, _ = find_break_timer_window()
 
             with STATE_LOCK:
@@ -639,10 +838,12 @@ def watchdog_loop():
                     log(f"⏸️  Ο χρονοδιακόπτης δεν άλλαξε: {timer_str}  αδράνεια={idle:.1f}δ / {STALE_LIMIT_SEC}δ", verbose_only=True)
 
                     if idle >= STALE_LIMIT_SEC:
-                        if gave_up:
-                            log(f"⚠️ gave_up=True → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ (χωρίς επαναφορά)")
+                        if STATE.get("gave_up", False):
+                            log("⚠️ gave_up=True → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ (χωρίς επαναφορά)")
                             n = minimize_chromium_windows()
                             log(f"   Ελαχιστοποιήθηκαν {n} παράθυρα")
+                            if n > 0:
+                                stats_inc("minimizes", 1)
                             with STATE_LOCK:
                                 STATE["minimized"] = True
                                 STATE["show_gui"] = True
@@ -667,9 +868,11 @@ def watchdog_loop():
                                     log(f"🔧 Παραμένει παγωμένο → ΕΠΑΝΑΦΟΡΑ #{reset_attempts}")
                                     trigger_reset()
                                 else:
-                                    log(f"⚠️ Αποτυχία μετά τις επαναφορές → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ + GUI")
+                                    log("⚠️ Αποτυχία μετά τις επαναφορές → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ + GUI")
                                     n = minimize_chromium_windows()
                                     log(f"   Ελαχιστοποιήθηκαν {n} παράθυρα")
+                                    if n > 0:
+                                        stats_inc("minimizes", 1)
                                     with STATE_LOCK:
                                         STATE["minimized"] = True
                                         STATE["show_gui"] = True
@@ -678,7 +881,6 @@ def watchdog_loop():
                                         STATE["gave_up"] = True
                                     in_reset_mode = False
                                     reset_attempts = 0
-                                    gave_up = True
                                     last_change_wall = now
             else:
                 idle = now - last_change_wall
@@ -689,10 +891,12 @@ def watchdog_loop():
                 log(f"❌ Δεν βρέθηκε παράθυρο Break Timer  αδράνεια={idle:.1f}δ / {STALE_LIMIT_SEC}δ", verbose_only=True)
 
                 if idle >= STALE_LIMIT_SEC:
-                    if gave_up:
-                        log(f"⚠️ gave_up=True → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ (χωρίς επαναφορά)")
+                    if STATE.get("gave_up", False):
+                        log("⚠️ gave_up=True → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ (χωρίς επαναφορά)")
                         n = minimize_chromium_windows()
                         log(f"   Ελαχιστοποιήθηκαν {n} παράθυρα")
+                        if n > 0:
+                            stats_inc("minimizes", 1)
                         with STATE_LOCK:
                             STATE["minimized"] = True
                             STATE["show_gui"] = True
@@ -720,6 +924,8 @@ def watchdog_loop():
                                 log("⚠️ Αποτυχία → ΕΛΑΧΙΣΤΟΠΟΙΗΣΗ + GUI")
                                 n = minimize_chromium_windows()
                                 log(f"   Ελαχιστοποιήθηκαν {n} παράθυρα")
+                                if n > 0:
+                                    stats_inc("minimizes", 1)
                                 with STATE_LOCK:
                                     STATE["minimized"] = True
                                     STATE["show_gui"] = True
@@ -728,7 +934,6 @@ def watchdog_loop():
                                     STATE["gave_up"] = True
                                 in_reset_mode = False
                                 reset_attempts = 0
-                                gave_up = True
                                 last_change_wall = now
 
         except Exception as e:
@@ -742,7 +947,7 @@ class WatchdogGUI:
         self.root = root
         self._alive = True
         self.root.title("Watchdog Χρονοδιακόπτη Διαλείμματος")
-        self.root.geometry("480x500")
+        self.root.geometry("480x560")
         self.root.resizable(False, False)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_click)
         self.root.attributes("-topmost", True)
@@ -792,7 +997,6 @@ class WatchdogGUI:
         )
         self.status_label.pack(pady=(0, 10))
 
-        # W8: προειδοποίηση αν χρησιμοποιείται ο default κωδικός
         if USING_DEFAULT_PASSWORD:
             pw_warn = tk.Frame(status_frame, bg="#fff3cd", padx=8, pady=6)
             pw_warn.pack(fill="x", pady=(0, 8))
@@ -802,7 +1006,6 @@ class WatchdogGUI:
                 bg="#fff3cd", fg="#856404", font=("Segoe UI", 9, "bold")
             ).pack()
 
-        # W9: προειδοποίηση αν δεν έχει επιλεγεί browser
         with STATE_LOCK:
             _no_browsers = not any(STATE["browsers"].values())
         if _no_browsers:
@@ -842,7 +1045,7 @@ class WatchdogGUI:
         tk.Label(status_frame, text="Κωδικός:", bg="#f0f0f0", font=("Segoe UI", 10)).pack(anchor="w")
         self.password_entry = tk.Entry(status_frame, show="*", font=("Segoe UI", 11))
         self.password_entry.pack(fill="x", pady=(5, 10))
-        self.password_entry.bind("<Return>", lambda e: self.on_pause())
+        self.password_entry.bind("<Return>", lambda e: self.on_pause_resume())
         self.password_entry.bind("<FocusIn>", lambda e: self.set_typing(True))
         self.password_entry.bind("<FocusOut>", lambda e: self.set_typing(False))
 
@@ -856,7 +1059,7 @@ class WatchdogGUI:
         btn_frame.pack(fill="x", pady=(0, 5))
 
         self.pause_btn = tk.Button(
-            btn_frame, text="Παύση", command=self.on_pause,
+            btn_frame, text="Παύση", command=self.on_pause_resume,
             bg="#f39c12", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=8, pady=8
         )
         self.pause_btn.pack(side="left", fill="x", expand=True, padx=(0, 3))
@@ -873,7 +1076,7 @@ class WatchdogGUI:
         )
         self.close_btn.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-        # ── Κύριο πλαίσιο προειδοποίησης (κρύβεται όταν είναι ενεργό W8/W9) ──
+        # ── Κύριο πλαίσιο προειδοποίησης (κρύβεται όταν W8/W9 ή όταν paused) ──
         self.warn_box = tk.Frame(status_frame, bg="#fdf2e9", padx=10, pady=10, relief="ridge", bd=1)
 
         tk.Label(self.warn_box, text="⚠️ ΜΗΝ ΠΕΙΡΑΖΕΤΕ ΤΗΝ ΕΠΕΚΤΑΣΗ", font=("Segoe UI", 10, "bold"), bg="#fdf2e9", fg="#c0392b").pack(anchor="w")
@@ -889,13 +1092,75 @@ class WatchdogGUI:
             justify="left", wraplength=400
         ).pack(anchor="w", pady=(5, 0))
 
-        # Εμφάνιση του warn_box αμέσως ΜΟΝΟ αν δεν είναι ενεργό κάποιο config warning (W8/W9).
-        # Αλλιώς μένει κρυφό — η update_display() θα το εμφανίσει αργότερα όταν διορθωθεί.
-        if not (USING_DEFAULT_PASSWORD or _no_browsers):
+        # ── Stats frame (κρυφό default; εμφανίζεται μόνο όταν paused) ──
+        self.stats_frame = tk.Frame(status_frame, bg="#eaf2fb", padx=10, pady=10, relief="ridge", bd=1)
+        tk.Label(
+            self.stats_frame, text="📊 Στατιστικά Watchdog",
+            font=("Segoe UI", 10, "bold"), bg="#eaf2fb", fg="#1e2a38"
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.stats_labels = {}
+
+        cols_row = tk.Frame(self.stats_frame, bg="#eaf2fb")
+        cols_row.pack(fill="x", pady=(0, 6))
+        cols_row.grid_columnconfigure(0, weight=1)
+        cols_row.grid_columnconfigure(1, weight=1)
+
+        # Αριστερή στήλη: Uptime, Minimizes, Resets
+        left_col = tk.Frame(cols_row, bg="#eaf2fb")
+        left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+
+        left_header = tk.Frame(left_col, bg="#eaf2fb")
+        left_header.pack(fill="x")
+        tk.Label(left_header, text="", bg="#eaf2fb", font=("Segoe UI", 8)).pack(side="left", expand=True, fill="x")
+        tk.Label(left_header, text="Σήμερα", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(4, 2))
+        tk.Label(left_header, text="Σύνολο", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(2, 0))
+
+        for key, label in [("uptime", "Χρόνος:"), ("minimizes", "Ελαχ/σεις:"), ("resets", "Επαναφ.:")]:
+            row = tk.Frame(left_col, bg="#eaf2fb")
+            row.pack(fill="x", pady=1)
+            tk.Label(row, text=label, bg="#eaf2fb", fg="#333", font=("Segoe UI", 9), anchor="w").pack(side="left")
+            total_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            total_lbl.pack(side="right", padx=(2, 0))
+            today_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            today_lbl.pack(side="right", padx=(4, 2))
+            self.stats_labels[key] = (today_lbl, total_lbl)
+
+        # Δεξιά στήλη: Ext. blocks, Clock tampers + Delete Stats
+        right_col = tk.Frame(cols_row, bg="#eaf2fb")
+        right_col.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+
+        right_header = tk.Frame(right_col, bg="#eaf2fb")
+        right_header.pack(fill="x")
+        tk.Label(right_header, text="", bg="#eaf2fb", font=("Segoe UI", 8)).pack(side="left", expand=True, fill="x")
+        tk.Label(right_header, text="Σήμερα", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(4, 2))
+        tk.Label(right_header, text="Σύνολο", bg="#eaf2fb", fg="#555", font=("Segoe UI", 8, "bold")).pack(side="left", padx=(2, 0))
+
+        for key, label in [("extensionsBlocks", "Επεκτ.:"), ("clockTampers", "Ρολόι:")]:
+            row = tk.Frame(right_col, bg="#eaf2fb")
+            row.pack(fill="x", pady=1)
+            tk.Label(row, text=label, bg="#eaf2fb", fg="#333", font=("Segoe UI", 9), anchor="w").pack(side="left")
+            total_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            total_lbl.pack(side="right", padx=(2, 0))
+            today_lbl = tk.Label(row, text="0", bg="#eaf2fb", fg="#1e2a38", font=("Segoe UI", 9, "bold"), width=6, anchor="e")
+            today_lbl.pack(side="right", padx=(4, 2))
+            self.stats_labels[key] = (today_lbl, total_lbl)
+
+        self.delete_stats_btn = tk.Button(
+            right_col, text="🗑️ Διαγραφή Στατιστικών", command=self.on_delete_stats,
+            bg="#e74c3c", fg="white", font=("Segoe UI", 9, "bold"),
+            relief="flat", padx=6, pady=5
+        )
+        self.delete_stats_btn.pack(fill="x", pady=(8, 0))
+
+        self._warn_box_visible = False
+        self._stats_visible = False
+
+        with STATE_LOCK:
+            _paused = STATE["paused"]
+        if not (USING_DEFAULT_PASSWORD or _no_browsers) and not _paused:
             self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
             self._warn_box_visible = True
-        else:
-            self._warn_box_visible = False
 
     def _build_hotkeys_tab(self):
         frame = tk.Frame(self.tab_hotkeys, bg="#f0f0f0", padx=15, pady=15)
@@ -907,7 +1172,7 @@ class WatchdogGUI:
         ).pack(anchor="w", pady=(0, 10))
 
         tk.Label(
-            frame, text="Μορφή: Ctrl+Alt+Shift+Q  (χρησιμοποιήστε + ανάμεσα στα πλήκτρα)\nΥποστηρίζονται: Ctrl, Alt, Shift, Win, A-Z, 0-9, F1-F12, Space, Tab, Enter, Esc",
+            frame, text="Μορφή: Ctrl+Alt+Shift+Q  (χρησιμοποιήστε + ανάμεσα στα πλήκτρα)\nΥποστηρίζονται: Ctrl, Alt, Shift, Win, A-Z, 0-9, F1-F12, Space, Tab, Enter, Esc\nΣυντ. Κλεισ. Καρτέλας: χρησιμοποιείται για αυτόματο κλείσιμο της σελίδας Επεκτάσεων (βάλτε τη συντόμευση του browser σας).",
             font=("Segoe UI", 8), bg="#f0f0f0", fg="#666", justify="left"
         ).pack(anchor="w", pady=(0, 15))
 
@@ -917,6 +1182,7 @@ class WatchdogGUI:
             "manual_reset": "Χειροκ. Επαναφορά:",
             "verbose_mode": "Λειτουργία Verbose:",
             "reset_hotkey": "Συντ. Επαναφ. Επέκτ.:",
+            "close_tab_hotkey": "Συντ. Κλεισ. Καρτέλας:",
         }
 
         for key, label_text in labels.items():
@@ -1129,6 +1395,32 @@ class WatchdogGUI:
         else:
             self.root.withdraw()
 
+    def _fmt_uptime(self, seconds: int) -> str:
+        seconds = max(0, int(seconds))
+        h = seconds // 3600
+        m = (seconds % 3600) // 60
+        if h > 0:
+            return f"{h}ω {m}λ"
+        return f"{m}λ"
+
+    def _update_stats_labels(self):
+        with STATS_LOCK:
+            today = dict(STATS.get("today", {}))
+            total = dict(STATS.get("total", {}))
+        for key, (today_lbl, total_lbl) in self.stats_labels.items():
+            if key == "uptime":
+                today_lbl.config(text=self._fmt_uptime(today.get("uptimeSeconds", 0)))
+                total_lbl.config(text=self._fmt_uptime(total.get("uptimeSeconds", 0)))
+            else:
+                today_lbl.config(text=str(today.get(key, 0)))
+                total_lbl.config(text=str(total.get(key, 0)))
+
+    def on_delete_stats(self):
+        if not messagebox.askyesno("Διαγραφή Στατιστικών", "Είστε σίγουροι ότι θέλετε να διαγράψετε όλα τα στατιστικά;"):
+            return
+        stats_reset_all()
+        self._update_stats_labels()
+
     def update_display(self):
         if not self._alive:
             return
@@ -1158,6 +1450,11 @@ class WatchdogGUI:
             self.timer_label.config(text=last_timer or "—")
             self.idle_label.config(text=f"{idle:.1f}δ / {STALE_LIMIT_SEC}δ")
 
+            if paused:
+                self.pause_btn.config(text="▶️ Συνέχεια", bg="#2ecc71")
+            else:
+                self.pause_btn.config(text="Παύση", bg="#f39c12")
+
             if minimized and not self._warning_visible:
                 self.warning_frame.pack(fill="x", pady=10)
                 self._warning_visible = True
@@ -1165,8 +1462,9 @@ class WatchdogGUI:
                 self.warning_frame.pack_forget()
                 self._warning_visible = False
 
-            # ── Απόκρυψη του warn_box όταν είναι ενεργό κάποιο config warning (W8/W9) ──
-            should_hide_warn_box = USING_DEFAULT_PASSWORD or _no_browsers
+            should_hide_warn_box = paused or USING_DEFAULT_PASSWORD or _no_browsers
+            should_show_stats = paused
+
             if should_hide_warn_box and self._warn_box_visible:
                 self.warn_box.pack_forget()
                 self._warn_box_visible = False
@@ -1174,11 +1472,22 @@ class WatchdogGUI:
                 self.warn_box.pack(fill="both", expand=True, pady=(15, 0))
                 self._warn_box_visible = True
 
+            if should_show_stats and not self._stats_visible:
+                self.stats_frame.pack(fill="both", expand=True, pady=(15, 0))
+                self._stats_visible = True
+                self._update_stats_labels()
+            elif not should_show_stats and self._stats_visible:
+                self.stats_frame.pack_forget()
+                self._stats_visible = False
+
+            if self._stats_visible:
+                self._update_stats_labels()
+
             self.root.after(200, self.update_display)
         except tk.TclError:
             self._alive = False
 
-    def on_pause(self):
+    def on_pause_resume(self):
         pw = self.password_entry.get()
         if not pw:
             self.action_label.config(text="⚠️ Εισάγετε πρώτα τον κωδικό", fg="#e74c3c")
@@ -1187,9 +1496,14 @@ class WatchdogGUI:
             self.action_label.config(text="❌ Λάθος κωδικός", fg="#e74c3c")
             return
         with STATE_LOCK:
-            STATE["paused"] = True
-        self.action_label.config(text="⏸️ Σε παύση — το watchdog σταμάτησε.", fg="#f39c12")
-        self.status_label.config(text="⏸️ Σε παύση", fg="#f39c12")
+            STATE["paused"] = not STATE["paused"]
+            now_paused = STATE["paused"]
+        if now_paused:
+            self.action_label.config(text="⏸️ Σε παύση — το watchdog σταμάτησε.", fg="#f39c12")
+            self.status_label.config(text="⏸️ Σε παύση", fg="#f39c12")
+        else:
+            self.action_label.config(text="▶️ Συνέχεια — το watchdog ενεργό.", fg="#27ae60")
+            self.status_label.config(text="✅ Ενεργό", fg="#27ae60")
 
     def on_restart(self):
         pw = self.password_entry.get()
@@ -1200,7 +1514,7 @@ class WatchdogGUI:
             STATE["running"] = False
         self._alive = False
         self.root.destroy()
-        time.sleep(0.4)  # απελευθέρωση του mutex από την παλιά διεργασία
+        time.sleep(0.4)
         if getattr(sys, 'frozen', False):
             subprocess.Popen([sys.executable], creationflags=subprocess.CREATE_NO_WINDOW)
         else:
@@ -1270,7 +1584,7 @@ def acquire_single_instance() -> bool:
     global MUTEX_HANDLE
     MUTEX_HANDLE = kernel32.CreateMutexW(None, False, "Global\\BreakTimerWatchdog")
     if not MUTEX_HANDLE:
-        return True  # αν δεν μπορούμε να το δημιουργήσουμε, μην μπλοκάρουμε
+        return True
     if kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
         return False
     return True
@@ -1278,7 +1592,6 @@ def acquire_single_instance() -> bool:
 # ────────────────────────────── ΚΥΡΙΩΣ ΠΡΟΓΡΑΜΜΑ ───────────────────────
 def main():
     if not acquire_single_instance():
-        # Άλλη instance τρέχει ήδη — έξοδος σιωπηλά
         if VERBOSE:
             print("Άλλη instance του watchdog τρέχει ήδη.", flush=True)
         sys.exit(0)
