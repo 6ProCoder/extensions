@@ -50,12 +50,14 @@ This project is **100% open source**. Inside the `watchdog_exe` folder, you will
 ## ✨ Features
 
 * **Strict Blackout:** When break time starts, all web pages are covered with a dark overlay.
+* **Daily State Persistence (Anti-Bypass):** Remembers active break and daily initial time limits even if the browser is closed or the PC is restarted (can be toggled on/off in settings for strict or relaxed use).
 * **Smart Media Detection:** If you are watching a video (YouTube, Netflix, etc.) or listening to music, the break is delayed until you pause.
-* **System Tray Watchdog (Python):** Includes a custom `watchdog.exe` (with single-instance protection) that monitors the extension. If the browser freezes or crashes the extension, the watchdog automatically resets it or minimizes the browser to force you to rest.
-* **Weekly Tracking:** Keeps a log of your total break time per day for the current week.
+* **Anti-Tamper System Tray Watchdog (Python):** Includes a custom `watchdog.exe` (with single-instance protection) that monitors the extension. It instantly closes the browser's Extensions management tab (`Ctrl+W` by default) to prevent tampering, detects Windows system clock manipulation, and automatically resets or minimizes the browser if the timer freezes.
+* **Watchdog Intervention Stats:** Password-protected panel (visible when the watchdog is paused) showing uptime, browser minimizations, resets, blocked extension-tab attempts, and clock tamper detections.
+* **Consistency & Launch Tracking:** Tracks your break completion percentage (`%`), browser launch counts, and daily active time over customizable periods (Daily, Weekly, Monthly, Custom, or Never).
 * **Settings Export / Import:** Back up and restore all your user settings (timers, messages, toggles) to a local `.json` file — no cloud, no extra permissions. Perfect for moving your setup to another PC or recovering after a reinstall.
-* **Password Protection:** Prevents you from cheating and skipping your much-needed breaks.
-* **Customizable Hotkeys:** Change shortcuts easily via the Watchdog GUI.
+* **Password Protection:** Prevents cheating and skipping much-needed breaks.
+* **Customizable Hotkeys:** Easily customize shortcuts (including the close-tab anti-tamper hotkey) via the Watchdog GUI.
 
 ---
 
@@ -76,7 +78,7 @@ The `watchdog.exe` ensures you can't bypass the timer by messing with the browse
 1. Navigate to the `watchdog_exe` folder.
 2. Run `watchdog.exe` *(you can optionally delete `watchdog.pyw` since it's just the source code)*.
 3. The watchdog runs silently in the background. Press **`Ctrl + Alt + Shift + Q`** to open its control panel (you will need the password you set earlier).
-4. **Browser selection:** Your browsers were already configured by `SETUP.bat`. You only need to open **Settings** inside the control panel if you want to **change** which browser(s) the watchdog monitors later.
+4. **Browser selection & Hotkeys:** Your browsers were already configured by `SETUP.bat`. You only need to open **Settings** or **Hotkeys** inside the control panel if you want to change monitored browsers or adjust shortcuts (such as the close-tab shortcut if your browser uses a different one than `Ctrl+W`).
 
 ---
 
