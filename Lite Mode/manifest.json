@@ -14,8 +14,7 @@
   },
   "action": {
     "default_title": "Lite Mode",
-    "default_popup": "popup.html",
-    "default_icon": "logo.png"
+    "default_popup": "popup.html"
   },
   "icons": {
     "16": "icons/icon16.png",
