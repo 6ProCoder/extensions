@@ -61,4 +61,10 @@ The import is **non-destructive**:
 - **DeepSeek** — Core extension development, logic, and UI structure
 - **Google Gemini** — Feature brainstorming, architecture review, and documentation
 
+### 📜 License
+
+This project is open-source and licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
+
+---
+
 *Created by [6ProCoder](https://github.com/6ProCoder)*
