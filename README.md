@@ -60,3 +60,5 @@ The import is **non-destructive**:
 
 - **DeepSeek** — Core extension development, logic, and UI structure
 - **Google Gemini** — Feature brainstorming, architecture review, and documentation
+
+*Created by [6ProCoder](https://github.com/6ProCoder)*
