@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #1a1d24;
+      --border: #2a2f3a;
+      --text: #e8eaf0;
+      --muted: #8b90a0;
+      --accent: #4f8cff;
+      --on: #22c55e;
+      --off: #6b7280;
+      --warn: #f59e0b;
+      --chip: #232833;
+      --builder-bg: #14171e;
+      --builder-accent: #4f8cff;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 400px;
+      max-height: 700px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .header {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 600; margin-bottom: 14px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--off); transition: background 0.2s, box-shadow 0.2s;
+    }
+    .dot.active { background: var(--on); box-shadow: 0 0 8px var(--on); }
+
+    .row {
+      display: flex; align-items: center; justify-content: space-between;
+      background: var(--card); padding: 12px 14px;
+      border-radius: 10px; margin-bottom: 10px;
+    }
+    .row .label-wrap { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+    .row .title { font-size: 13px; }
+    .row .sub   { font-size: 11px; color: var(--muted); }
+
+    .switch { position: relative; width: 44px; height: 24px; flex: 0 0 auto; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: var(--off); border-radius: 24px; transition: 0.25s;
+    }
+    .slider::before {
+      content: ""; position: absolute;
+      height: 18px; width: 18px; left: 3px; bottom: 3px;
+      background: #fff; border-radius: 50%; transition: 0.25s;
+    }
+    input:checked + .slider { background: var(--on); }
+    input:checked + .slider::before { transform: translateX(20px); }
+
+    .label-small {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;
+      color: var(--muted); margin: 8px 0 6px;
+    }
+
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      outline: none;
+      resize: vertical;
+      transition: border-color 0.2s;
+      line-height: 1.4;
+    }
+    textarea:focus { border-color: var(--accent); }
+
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .preset {
+      padding: 8px 4px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .preset:hover { border-color: var(--accent); background: #222733; }
+
+    details.collapsible {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 8px 0;
+      overflow: hidden;
+    }
+    details.collapsible > summary {
+      padding: 10px 14px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      user-select: none;
+      transition: background 0.15s;
+    }
+    details.collapsible > summary::-webkit-details-marker { display: none; }
+    details.collapsible > summary:hover { background: #1d212b; }
+    details.collapsible > summary::after {
+      content: "▸";
+      color: var(--muted);
+      transition: transform 0.2s;
+      font-size: 10px;
+    }
+    details.collapsible[open] > summary::after {
+      transform: rotate(90deg);
+    }
+    details.collapsible > summary .summary-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 18px;
+      padding: 0 6px;
+      background: rgba(79,140,255,0.15);
+      color: var(--accent);
+      border-radius: 9px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-left: 8px;
+    }
+    details.collapsible .collapsible-inner {
+      padding: 4px 10px 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .saved-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 4px 0;
+      min-height: 0;
+    }
+    .saved-chips:empty::after {
+      content: "(no saved profiles yet)";
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .saved-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px 6px 10px;
+      background: var(--chip);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s;
+      max-width: 100%;
+    }
+    .saved-chip:hover { border-color: var(--accent); }
+    .saved-chip .name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 180px;
+    }
+    .saved-chip .del {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      margin-left: 2px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 50%;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0;
+    }
+    .saved-chip .del:hover { background: rgba(239,68,68,0.2); color: var(--danger); }
+
+    .builder-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 8px;
+    }
+    .builder-header .builder-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .builder-header select#builderSize {
+      padding: 5px 10px;
+      background: var(--builder-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .builder-header select#builderSize:focus { border-color: var(--accent); }
+
+    .builder {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+      padding: 10px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .builder-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+    .builder-cell:hover { border-color: var(--builder-accent); }
+    .builder-cell.hidden-slot { display: none; }
+    .builder-cell .cell-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--muted);
+    }
+    .builder-cell .cell-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      background: rgba(79,140,255,0.15);
+      color: var(--accent);
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 800;
+    }
+    .builder-cell .cell-icon { font-size: 11px; line-height: 1; }
+    .builder-cell select {
+      width: 100%;
+      padding: 7px 8px;
+      background: var(--builder-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      outline: none;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .builder-cell select:hover { background: #1d212b; }
+    .builder-cell select:focus { border-color: var(--accent); background: #1d212b; }
+
+    .builder-cell[data-slot="0"],
+    .builder-cell[data-slot="1"] { border-left: 3px solid #4f8cff; }
+    .builder-cell[data-slot="2"],
+    .builder-cell[data-slot="3"] { border-left: 3px solid #22c55e; }
+    .builder-cell[data-slot="4"],
+    .builder-cell[data-slot="5"] { border-left: 3px solid #f59e0b; }
+    .builder-cell[data-slot="6"],
+    .builder-cell[data-slot="7"] { border-left: 3px solid #a855f7; }
+    .builder-cell[data-slot="8"],
+    .builder-cell[data-slot="9"] { border-left: 3px solid #ec4899; }
+    .builder-cell[data-slot="10"],
+    .builder-cell[data-slot="11"] { border-left: 3px solid #06b6d4; }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .media-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      transition: border-color 0.15s;
+    }
+    .media-item:hover { border-color: var(--builder-accent); }
+    .media-item .media-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .media-item .media-label .media-icon { font-size: 16px; }
+    .media-item .media-hint {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .media-item .media-text {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .save {
+      width: 100%;
+      padding: 11px 14px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 10px;
+    }
+    .save:hover { background: #3d7aee; }
+
+    .site-action-btn {
+      width: 100%;
+      padding: 10px 14px;
+      background: transparent;
+      color: var(--text);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .site-action-btn.exclude:hover {
+      border-color: var(--warn);
+      background: rgba(245, 158, 11, 0.08);
+      color: var(--warn);
+    }
+    .site-action-btn.force:hover {
+      border-color: var(--on);
+      background: rgba(34, 197, 94, 0.08);
+      color: var(--on);
+    }
+    .site-action-btn.is-excluded {
+      border-color: var(--on);
+      background: rgba(34, 197, 94, 0.08);
+      color: var(--on);
+    }
+    .site-action-btn.is-forced {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.12);
+      color: var(--accent);
+    }
+    .site-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .current-host {
+      font-size: 10.5px; color: var(--muted);
+      text-align: center; margin-top: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      word-break: break-all; min-height: 12px;
+    }
+
+    .status {
+      font-size: 11px; color: var(--muted);
+      margin-top: 10px; text-align: center; min-height: 14px;
+    }
+
+    .io-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .io-btn {
+      padding: 9px 6px;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .io-btn:hover { border-color: var(--accent); background: #222733; }
+    .io-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+    .hidden-file { display: none; }
+
+    .domain-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 4px 0;
+      min-height: 0;
+    }
+    .domain-chips:empty::after {
+      content: "(no sites yet)";
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .domain-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 8px 6px 10px;
+      background: var(--chip);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      font-size: 11px;
+      font-weight: 600;
+      max-width: 100%;
+    }
+    .domain-chip.force {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.12);
+      color: var(--accent);
+    }
+    .domain-chip.exclude {
+      border-color: var(--on);
+      background: rgba(34, 197, 94, 0.1);
+      color: var(--on);
+    }
+    .domain-chip .del {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      margin-left: 2px;
+      border: none;
+      background: transparent;
+      color: inherit;
+      border-radius: 50%;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0;
+      opacity: 0.7;
+    }
+    .domain-chip .del:hover { background: rgba(239,68,68,0.2); color: var(--danger); opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="dot" id="dot"></span>
+    <span>Lite Mode</span>
+  </div>
+
+  <!-- Master toggle -->
+  <div class="row">
+    <div class="label-wrap">
+      <span class="title">Ultra-Lite Mode</span>
+      <span class="sub">Mobile UA + Save-Data</span>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="toggle" />
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <!-- Per-site: Force ON / Exclude -->
+  <button type="button" class="site-action-btn exclude" id="excludeBtn" disabled>
+    <span id="excludeBtnText">🚫 Exclude Current Site</span>
+  </button>
+  <button type="button" class="site-action-btn force" id="forceBtn" disabled>
+    <span id="forceBtnText">✅ Force-Enable Current Site</span>
+  </button>
+  <div class="current-host" id="currentHost">—</div>
+
+  <!-- ================== SITE LISTS (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="sitesSection">
+    <summary>
+      <span>📋 Site Rules</span>
+      <span class="summary-badge" id="sitesBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div class="label-small">✅ Force-Enable Sites</div>
+      <div class="domain-chips" id="forcedChips"></div>
+
+      <div class="label-small">🚫 Excluded Sites</div>
+      <div class="domain-chips" id="excludedChips"></div>
+    </div>
+  </details>
+
+  <!-- ================== USER-AGENT (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="uaSection">
+    <summary>
+      <span>🌐 User-Agent</span>
+      <span class="summary-badge" id="uaBadge">Android</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div class="label-small">Quick Presets</div>
+      <div class="presets">
+        <button type="button" class="preset" data-preset="Android">Android</button>
+        <button type="button" class="preset" data-preset="iPhone">iPhone</button>
+        <button type="button" class="preset" data-preset="Tablet">Tablet</button>
+        <button type="button" class="preset" data-preset="Desktop PC">Desktop PC</button>
+      </div>
+
+      <div class="label-small">Final User-Agent (editable)</div>
+      <textarea id="uaInput" rows="3" placeholder="Final User-Agent string..."></textarea>
+    </div>
+  </details>
+
+  <!-- ================== SAVED PROFILES (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="savedSection">
+    <summary>
+      <span>⭐ Saved Profiles</span>
+      <span class="summary-badge" id="savedBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div id="savedChips" class="saved-chips"></div>
+      <div class="io-row" style="grid-template-columns: 1fr; margin-top: 8px;">
+        <button type="button" class="io-btn" id="saveProfileBtn">⭐ Save Current Profile</button>
+      </div>
+    </div>
+  </details>
+
+  <!-- ================== BUILDER (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="builderSection">
+    <summary>
+      <span>🎛️ Builder</span>
+      <span class="summary-badge" id="builderBadge">8</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div class="builder-header">
+        <span class="builder-title">Click to swap parts</span>
+        <select id="builderSize">
+          <option value="4">4 parts</option>
+          <option value="6">6 parts</option>
+          <option value="8" selected>8 parts</option>
+          <option value="10">10 parts</option>
+          <option value="12">12 parts</option>
+          <option value="auto">Auto</option>
+        </select>
+      </div>
+      <div class="builder" id="builderGrid">
+        <div class="builder-cell" data-slot="0">
+          <div class="cell-label"><span class="cell-num">1</span><span class="cell-icon">🔤</span> Prefix</div>
+          <select id="chipPrefix"></select>
+        </div>
+        <div class="builder-cell" data-slot="1">
+          <div class="cell-label"><span class="cell-num">2</span><span class="cell-icon">💻</span> OS</div>
+          <select id="chipOS"></select>
+        </div>
+        <div class="builder-cell" data-slot="2">
+          <div class="cell-label"><span class="cell-num">3</span><span class="cell-icon">🔢</span> OS Version</div>
+          <select id="chipOSVer"></select>
+        </div>
+        <div class="builder-cell" data-slot="3">
+          <div class="cell-label"><span class="cell-num">4</span><span class="cell-icon">📱</span> Device Model</div>
+          <select id="chipModel"></select>
+        </div>
+        <div class="builder-cell" data-slot="4">
+          <div class="cell-label"><span class="cell-num">5</span><span class="cell-icon">🔧</span> Build / Arch</div>
+          <select id="chipBuild"></select>
+        </div>
+        <div class="builder-cell" data-slot="5">
+          <div class="cell-label"><span class="cell-num">6</span><span class="cell-icon">⚙️</span> Engine</div>
+          <select id="chipEngine"></select>
+        </div>
+        <div class="builder-cell" data-slot="6">
+          <div class="cell-label"><span class="cell-num">7</span><span class="cell-icon">🌐</span> Browser &amp; Version</div>
+          <select id="chipBrowser"></select>
+        </div>
+        <div class="builder-cell" data-slot="7">
+          <div class="cell-label"><span class="cell-num">8</span><span class="cell-icon">📎</span> Suffix</div>
+          <select id="chipSuffix"></select>
+        </div>
+        <div class="builder-cell" data-slot="8">
+          <div class="cell-label"><span class="cell-num">9</span><span class="cell-icon">➕</span> Extra A</div>
+          <select id="chipExtraA"></select>
+        </div>
+        <div class="builder-cell" data-slot="9">
+          <div class="cell-label"><span class="cell-num">10</span><span class="cell-icon">➕</span> Extra B</div>
+          <select id="chipExtraB"></select>
+        </div>
+        <div class="builder-cell" data-slot="10">
+          <div class="cell-label"><span class="cell-num">11</span><span class="cell-icon">➕</span> Extra C</div>
+          <select id="chipExtraC"></select>
+        </div>
+        <div class="builder-cell" data-slot="11">
+          <div class="cell-label"><span class="cell-num">12</span><span class="cell-icon">➕</span> Extra Suffix</div>
+          <select id="chipExtraD"></select>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <!-- ================== MEDIA BLOCKING (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="mediaSection">
+    <summary>
+      <span>🚫 Block Media</span>
+      <span class="summary-badge" id="mediaBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div class="media-grid">
+        <div class="media-item">
+          <div class="media-text">
+            <div class="media-label"><span class="media-icon">🖼️</span> Images</div>
+            <div class="media-hint">JPEG / PNG / WebP / GIF</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="blockImages"><span class="slider"></span></label>
+        </div>
+        <div class="media-item">
+          <div class="media-text">
+            <div class="media-label"><span class="media-icon">🎬</span> Videos</div>
+            <div class="media-hint">MP4 / WebM / media streams</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="blockVideos"><span class="slider"></span></label>
+        </div>
+        <div class="media-item">
+          <div class="media-text">
+            <div class="media-label"><span class="media-icon">🎨</span> Fonts</div>
+            <div class="media-hint">WOFF / WOFF2 / TTF / OTF</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="blockFonts"><span class="slider"></span></label>
+        </div>
+        <div class="media-item">
+          <div class="media-text">
+            <div class="media-label"><span class="media-icon">📄</span> Stylesheets</div>
+            <div class="media-hint">Advanced — may break layouts</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="blockStyles"><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="row" style="margin-top: 8px; margin-bottom: 0; background: transparent; border: 1px solid var(--border); padding: 8px 10px;">
+        <div class="label-wrap">
+          <span class="title" style="font-size: 11.5px;">🛡️ Always allow video hosts</span>
+          <span class="sub" style="font-size: 10px;">googlevideo.com &amp; ytimg.com never blocked</span>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <!-- Save-Data -->
+  <div class="row">
+    <div class="label-wrap">
+      <span class="title">Send Save-Data: ON</span>
+      <span class="sub">Asks servers for lighter assets</span>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="saveData" />
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <button type="button" class="save" id="saveBtn">Save &amp; Apply</button>
+
+  <!-- JSON import/export/reset -->
+  <div class="io-row">
+    <button type="button" class="io-btn" id="exportBtn">📤 Export</button>
+    <button type="button" class="io-btn" id="importBtn">📥 Import</button>
+    <button type="button" class="io-btn danger" id="resetBtn">🗑️ Reset</button>
+  </div>
+  <input type="file" id="importFile" accept=".json,application/json" class="hidden-file" />
+
+  <div class="status" id="status"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
