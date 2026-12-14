@@ -52,3 +52,5 @@ These browser extensions were created with the assistance of AI tools, specifica
 
 ## ⚠️ Disclaimer
 This project is not affiliated with, endorsed, or sponsored by Roblox Corporation. All extensions are open-source—feel free to inspect the code before installing.
+
+*Created by [6ProCoder](https://github.com/6ProCoder)*
