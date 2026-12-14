@@ -1,97 +1,58 @@
-# 🎥 YouTube Pure Lite
+## 📥 Import Custom Presets / Settings
 
-> **Zero-bloat YouTube.** Watch YouTube without the heavy Polymer web app, with full codec control, custom quality forcing, PiP, and ultra-lite UI stripping.
+This extension **starts with a clean, working default configuration** out of the box — no external files required.
 
-![Manifest V3](https://shields.io)
-[![License: MIT](https://shields.io)](LICENSE)
+### 🎁 Optional: My Personal Configuration
 
----
+If you want to start with **my curated preset setup** (240p default / 480p fullscreen / 144p PiP, 30 FPS cap, AV1 & VP9 blocked, Gaming PiP enabled, and distraction-free watch page UI), you can download the JSON file from this repository and load it manually.
 
-## ✨ Features
+#### Step 1: Download
 
-### 🎬 Native Player with Stripped UI
+Download the file [`presets/youtube-pure-lite.json`](presets/youtube-pure-lite.json) from this repository.
 
-- **Native YouTube player** stays intact → **video always visible**, PiP works, **Google Watch History records 100% automatically**
-- **25+ Clean UI toggles** hide bloat (comments, sidebar, shorts, ads, etc.) — both desktop (`ytd-*`) and mobile (`ytm-*`) YouTube
-- **MutationObserver** physically removes heavy DOM nodes to free RAM
+Or copy the raw content of the JSON file into a new local file (`youtube-pure-lite.json`).
 
-### 🎞️ Codec & FPS Control
+#### Step 2: Load
 
-- **Block AV1** / **VP9** / **VP8** / **H.264** video codecs
-- **Block Opus** / **AAC** audio codecs
-- **Max FPS** limiter (`60` / `30`)
-- **Disable Loudness Normalization** — keep audio flat & raw
+1. Open the extension popup
+2. Scroll to the bottom
+3. Click **📥 Import**
+4. Select the `youtube-pure-lite.json` file you downloaded
+5. Done! All quality rules, codec filters, network blockers, and UI toggles are now applied
 
-### 🎮 Gaming PiP Mode
+### 🔄 What's Included in This Preset?
 
-- Toggle that **hides the entire background page** while in Picture-in-Picture
-- **Auto-drops to 144p** when entering PiP (configurable quality)
-- **Auto-restores** preferred quality on exit
-- **Alt + A** keyboard shortcut for PiP
+| Setting | Value |
+|---------|-------|
+| 📺 **Preferred Quality** | 240p (`small`) |
+| 🖥️ **Fullscreen Quality** | 480p (`large`) |
+| 🎮 **Gaming PiP Mode** | ✅ ON (drops to 144p `tiny`) |
+| 🎞️ **Max FPS / Codecs** | 30 FPS — AV1 & VP9 blocked |
+| ⏩ **Playback Speed** | 1.3× (Loudness Normalization OFF) |
+| 🎨 **Visual & Performance** | Flat UI, Preload `none`, Ambient OFF |
+| 🛡️ **Network Blocker** | Telemetry, Comments API & Web Fonts blocked (Storyboards ON) |
+| 🧹 **Clean UI** | Watch page clutter hidden (Home, Shorts & Sidebar kept visible) |
+| 📝 **Watch History** | ✅ ON (`saveHistory: true`) |
 
-### ⚡ Quality & Speed
+### 🛠️ Customizing After Import
 
-- **Preferred Quality** (144p → 1080p / Auto) — applied **once** per video
-- **Fullscreen Quality** — applied once on fullscreen transition
-- **Playback Speed** (0.25× → 4×) — applied once, doesn't override manual changes
-- **Voice Boost** (up to 2×) via Web Audio API
-- **Stable Volume** — even loudness via DynamicsCompressor
+Once imported, you can freely:
 
-### 🛡️ Ultra-Lite Network Blocker
+- **Switch** quality presets (`Full Lite`, `Balanced`, `Full Quality`) or customize each resolution individually
+- **Toggle** any video/audio codec blocker or FPS cap
+- **Adjust** playback speed, Voice Boost, or Stable Volume
+- **Enable / disable** any of the 25+ Clean UI & Network Blocker rules live
+- **Export** your modified configuration back to JSON
 
-| Rule | What it blocks |
-|------|---------------|
-| 🎞️ **Storyboards & Hover Previews** | `https://ytimg.com*`, `https://ytimg.com*` |
-| 📊 **Heavy Telemetry** | `https://youtube.com`, `https://youtube.com` (watchtime **kept alive**) |
-| 💬 **Comments & Live Chat API** | `https://youtube.com*`, `https://youtube.com*` |
-| 🔤 **External Web Fonts** | `https://gstatic.com`, `https://googleapis.com` |
+All changes are saved automatically in `chrome.storage.local` — no extra steps required.
 
-> ✅ **Zero playback impact:** `ptracking` and `watchtime` remain **unblocked** → **Google Watch History still records 100% automatically**
+### 🔒 Safety
 
-### 🎨 Visual & UX
+The import is **non-destructive**:
 
-- **Flat UI / Zero Animations** — eliminates GPU compositing overhead
-- **Disable Ambient Mode / Glow**
-- **Preload = none** — less bandwidth & RAM
-- **Pause When Tab Hidden**
-- **Audio-Only Mode** — 144p forced, video hidden, GPU idle
-
-### 🚫 Block Player Images
-
-- Network-level block of thumbnails & avatars **only on `/watch` pages** (Home/Search remain intact)
-- Uses `declarativeNetRequest` with per-tab state from `ui_cleaner.js`
-
-### 📝 Custom Watch History Sync
-
-- **Save to Watch History** — toggle between `https://youtube.com` (records history) and `https://youtube-nocookie.com` (privacy)
-- Because the native player is used, history is **always** recorded automatically
-
-### 🎯 One-Click Presets
-
-| Preset | Quality | Max FPS | Codecs Blocked | UI |
-|--------|---------|---------|----------------|-----|
-| 🍃 **Full Lite** | 144p | 30 | AV1, VP9 | All hidden |
-| ⚖️ **Balanced** | 480p | 30 | AV1 | Partial |
-| 🎬 **Full Quality** | Auto | 60 | None | Off |
-
----
-
-## 🚀 Quick Start
-
-### Installation
-
-1. **Download the extension**
-   - **Via Git (Branch):**
-     ```bash
-     git clone -b "YouTube Pure Lite" https://github.com
-     cd youtube-pure-lite
-     ```
-   - **Via ZIP:** Switch to the **`YouTube Pure Lite`** branch on GitHub → click **Code** → **Download ZIP** and extract it.
-
-2. **Load into Chrome / Edge / Brave**
-   - Open `chrome://extensions/`
-   - Enable **Developer mode** (top-right toggle)
-   - Click **Load unpacked** and select the extracted extension folder
+- ✅ Safely updates recognized settings keys
+- ✅ Preserves default fallbacks for any missing fields
+- ✅ Invalid JSON → no changes applied
 
 ---
 
@@ -102,4 +63,10 @@
 
 ---
 
-*Created by [6ProCoder](https://github.com)*
+### 📜 License
+
+This project is open-source and licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
+
+---
+
+*Created by [6ProCoder](https://github.com/6ProCoder)*
