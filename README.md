@@ -24,9 +24,9 @@ Or copy the raw content of the JSON file into a new local file (`youtube-pure-li
 
 | Setting | Value |
 |---------|-------|
+| 🎮 **Gaming PiP Mode** | ✅ ON (drops to 144p `tiny`) |
 | 📺 **Preferred Quality** | 240p (`small`) |
 | 🖥️ **Fullscreen Quality** | 480p (`large`) |
-| 🎮 **Gaming PiP Mode** | ✅ ON (drops to 144p `tiny`) |
 | 🎞️ **Max FPS / Codecs** | 30 FPS — AV1 & VP9 blocked |
 | ⏩ **Playback Speed** | 1.3× (Loudness Normalization OFF) |
 | 🎨 **Visual & Performance** | Flat UI, Preload `none`, Ambient OFF |
