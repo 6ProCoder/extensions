@@ -26,7 +26,7 @@ Or copy the raw content of the JSON file into a new local file (`lite-mode.json`
 |---------|-------|
 | 🍃 **Current UA** | Opera 9.80 (Android 15, Pixel 9) |
 | ⭐ **Saved Profiles** | 14 curated mobile & ultra-lite UAs |
-| ✅ **Force-Enabled Sites** | `https://youtube.com`, `https://youtube.com` |
+| ✅ **Force-Enabled Sites** | `https://www.youtube.com`, `https://m.youtube.com` |
 | 🚫 **Excluded Sites** | `https://roblox.com` |
 | 🖼️ **Block Images** | ❎ OFF |
 | 🎬 **Block Videos** | ❎ OFF |
@@ -60,4 +60,3 @@ The import is **non-destructive**:
 
 - **DeepSeek** — Core extension development, logic, and UI structure
 - **Google Gemini** — Feature brainstorming, architecture review, and documentation
-- **Anthropic Claude** — Bug fixing and code refinements
