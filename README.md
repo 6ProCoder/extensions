@@ -53,4 +53,10 @@ These browser extensions were created with the assistance of AI tools, specifica
 ## ⚠️ Disclaimer
 This project is not affiliated with, endorsed, or sponsored by Roblox Corporation. All extensions are open-source—feel free to inspect the code before installing.
 
+### 📜 License
+
+This project is open-source and licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see the [LICENSE](LICENSE) file for details.
+
+---
+
 *Created by [6ProCoder](https://github.com/6ProCoder)*
