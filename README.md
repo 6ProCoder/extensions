@@ -1,25 +1,63 @@
-# Browser Extensions (PC)
-Here I will upload various browser extensions for PC.
+## 📥 Import Custom Presets / Settings
 
-## 📂 Categories (Branches)
-The extensions are organized into separate **branches** by category so everything stays clean:
-* **`Roblox`** – Extensions and tools for Roblox.
-* **`Break Timer`** – Great for adults getting screen-dizzy and kids who need strict break limits.
-* *(More categories coming soon!)*
+This extension **starts with a clean, working default configuration** out of the box — no external files required.
 
-**How to switch categories:**
-1. Click the **`main`** branch dropdown button at the top-left of the file list.
-2. Select the category branch you want from the list.
-3. Download the extension folder you need!
+### 🎁 Optional: My Personal Configuration
 
-## 🚀 How to Install
-1. Go to the category branch you want and download the extension folder (or click **<> Code** > **Download ZIP** and extract it).
-2. Open your browser (Chrome, Edge, Brave, etc.) and go to `chrome://extensions/`.
-3. Enable **Developer mode** in the top right corner.
-4. Click **Load unpacked** and select the extension's folder.
+If you want to start with **my curated preset setup** (14 mobile & lite profiles, YouTube force-enabled, Roblox excluded, fonts & stylesheets blocked), you can download the JSON file from this repository and load it manually.
 
-## 🤖 Credits & Tools
-These browser extensions were created with the assistance of various **AI tools** (the specific AI models used are listed inside each category branch).
+#### Step 1: Download
 
-## ⚠️ Disclaimer
-All extensions are open-source—feel free to inspect the code before installing. This project is not affiliated with or endorsed by any third-party platforms or services.
+Download the file [`presets/lite-mode.json`](presets/lite-mode.json) from this repository.
+
+Or copy the raw content of the JSON file into a new local file (`lite-mode.json`).
+
+#### Step 2: Load
+
+1. Open the extension popup
+2. Scroll to the bottom
+3. Click **📥 Import**
+4. Select the `lite-mode.json` file you downloaded
+5. Done! All profiles, domain rules, and settings are now applied
+
+### 🔄 What's Included in This Preset?
+
+| Setting | Value |
+|---------|-------|
+| 🍃 **Current UA** | Opera 9.80 (Android 15, Pixel 9) |
+| ⭐ **Saved Profiles** | 14 curated mobile & ultra-lite UAs |
+| ✅ **Force-Enabled Sites** | `https://youtube.com`, `https://youtube.com` |
+| 🚫 **Excluded Sites** | `https://roblox.com` |
+| 🖼️ **Block Images** | ❎ OFF |
+| 🎬 **Block Videos** | ❎ OFF |
+| 🎨 **Block Fonts** | ✅ ON |
+| 📄 **Block Stylesheets** | ✅ ON |
+| 💾 **Save-Data** | ✅ ON |
+| 🎛️ **Builder Size** | 8 parts |
+
+### 🛠️ Customizing After Import
+
+Once imported, you can freely:
+
+- **Add / remove** profiles via the `⭐ Save Current Profile` button
+- **Modify** the UA via the 8-part builder
+- **Toggle** any media blocking option live
+- **Force-enable** or **exclude** any site from the popup header
+- **Export** your modified configuration back to JSON
+
+All changes are saved automatically in `chrome.storage.local` — no need to click "Save & Apply" for toggle changes.
+
+### 🔒 Safety
+
+The import is **non-destructive**:
+
+- ✅ Merges profiles (deduplicated by name)
+- ✅ Merges domain lists (deduplicated)
+- ✅ Never deletes your existing profiles
+- ✅ Invalid JSON → no changes applied
+
+### 🤖 Built With
+
+- **DeepSeek** — Core extension development, logic, and UI structure
+- **Google Gemini** — Feature brainstorming, architecture review, and documentation
+- **Anthropic Claude** — Bug fixing and code refinements
