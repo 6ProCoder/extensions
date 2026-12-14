@@ -2,6 +2,19 @@
 
 This extension **starts with a clean, working default configuration** out of the box — no external files required.
 
+## 💡 Pro Tip: Make It Even Lighter
+
+To stop YouTube from auto-playing thumbnail previews on hover and reduce resource usage even further:
+
+1. Go to [YouTube Playback & Performance Settings](https://www.youtube.com/account_playback).
+2. Under **Browsing**, turn **OFF** **Video previews**.
+
+> **Don't want to bother with manual settings (or want an even lighter experience)?**  
+> You can simply download my companion extension **[Lite Mode](https://github.com/6ProCoder/extensions/tree/6ProCoder-lite-mode-extensions)** — it automatically forces YouTube's ultra-light mobile version (`m.youtube.com`), enables `Save-Data`, and blocks heavy fonts and stylesheets across the entire web.
+
+---
+
+
 ### 🎁 Optional: My Personal Configuration
 
 If you want to start with **my curated preset setup** (240p default / 480p fullscreen / 144p PiP, 30 FPS cap, AV1 & VP9 blocked, Gaming PiP enabled, and distraction-free watch page UI), you can download the JSON file from this repository and load it manually.
