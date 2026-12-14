@@ -2,6 +2,16 @@
 
 This extension **starts with a clean, working default configuration** out of the box — no external files required.
 
+## 💡 Pro Tip: Want Even More Control Over YouTube?
+
+While **Lite Mode** makes every website lighter by switching to mobile User-Agents and blocking heavy assets, you can take YouTube optimization even further:
+
+> **Want to make YouTube even lighter (or customize video codecs, resolution, and UI)?**  
+> Download my companion extension **[YouTube Pure Lite](https://github.com/6ProCoder/extensions/tree/6ProCoder-youtube-pure-lite-extensions)** — it lets you force 144p/240p quality, block heavy AV1/VP9 codecs, cap FPS at 30, hide comments/shorts/clutter, and use Gaming PiP Mode while keeping your Watch History intact.
+
+---
+
+
 ### 🎁 Optional: My Personal Configuration
 
 If you want to start with **my curated preset setup** (14 mobile & lite profiles, YouTube force-enabled, Roblox excluded, fonts & stylesheets blocked), you can download the JSON file from this repository and load it manually.
