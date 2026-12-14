@@ -5,6 +5,8 @@ Here I will upload various browser extensions for PC.
 The extensions are organized into separate **branches** by category so everything stays clean:
 * **`Roblox`** – Extensions and tools for Roblox.
 * **`Break Timer`** – Great for adults getting screen-dizzy and kids who need strict break limits.
+* **`Lite Mode`** – Ultra-lightweight browsing with custom User-Agents, Save-Data headers, and resource blocking.
+* **`YouTube Pure Lite`** – Distraction-free, lightweight YouTube experience for faster loading and lower resource usage.
 * *(More categories coming soon!)*
 
 **How to switch categories:**
