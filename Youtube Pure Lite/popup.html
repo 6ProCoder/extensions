@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    :root{--bg:#0f1115;--card:#1a1d24;--border:#2a2f3a;--text:#e8eaf0;--muted:#8b90a0;--accent:#4f8cff;--on:#22c55e;--off:#6b7280;--warn:#f59e0b;--gaming:#a855f7}
+    *{box-sizing:border-box}
+    body{width:380px;max-height:660px;overflow-y:auto;margin:0;padding:14px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+    .header{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin-bottom:12px}
+    .dot{width:8px;height:8px;border-radius:50%;background:var(--off);transition:background .2s,box-shadow .2s}
+    .dot.active{background:var(--on);box-shadow:0 0 8px var(--on)}
+    .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+    .preset-btn{padding:10px 6px;background:var(--card);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:11px;font-weight:600;cursor:pointer;transition:.15s;display:flex;flex-direction:column;align-items:center;gap:4px;line-height:1.2}
+    .preset-btn .emoji{font-size:18px;line-height:1}
+    .preset-btn .name{font-size:10.5px}
+    .preset-btn:hover{border-color:var(--accent);background:#222733;transform:translateY(-1px)}
+    .preset-btn.active{border-color:var(--accent);background:rgba(79,140,255,.15)}
+    .preset-btn:active{transform:scale(.97)}
+    .preset-note{font-size:10px;color:var(--muted);text-align:center;margin-bottom:10px;line-height:1.4}
+    .row{display:flex;align-items:center;justify-content:space-between;background:var(--card);padding:10px 12px;border-radius:10px;margin-bottom:8px}
+    .row .label-wrap{display:flex;flex-direction:column;gap:1px;flex:1}
+    .row .title{font-size:12.5px}.row .sub{font-size:10.5px;color:var(--muted)}
+    .switch{position:relative;width:40px;height:22px;flex:0 0 auto}
+    .switch input{opacity:0;width:0;height:0}
+    .slider{position:absolute;cursor:pointer;inset:0;background:var(--off);border-radius:22px;transition:.25s}
+    .slider::before{content:"";position:absolute;height:16px;width:16px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.25s}
+    input:checked + .slider{background:var(--on)}
+    input:checked + .slider::before{transform:translateX(18px)}
+    .row.gaming{border:1px solid rgba(168,85,247,.45)}
+    .row.gaming input:checked + .slider{background:var(--gaming)}
+    details.section{background:var(--card);border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden}
+    details.section > summary{padding:10px 12px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text);list-style:none;display:flex;justify-content:space-between;align-items:center;user-select:none}
+    details.section > summary::-webkit-details-marker{display:none}
+    details.section > summary::after{content:"▸";color:var(--muted);transition:transform .2s}
+    details.section[open] > summary::after{transform:rotate(90deg)}
+    details.section .inner{padding:0 10px 10px}
+    details.sub-section{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:8px;margin-top:6px;margin-bottom:6px;overflow:hidden}
+    details.sub-section > summary{padding:8px 10px;cursor:pointer;font-size:11px;font-weight:600;color:var(--muted);list-style:none;text-transform:uppercase;letter-spacing:.4px}
+    details.sub-section > summary::-webkit-details-marker{display:none}
+    details.sub-section > summary::after{content:"▾";float:right;color:var(--muted)}
+    details.sub-section[open] > summary::after{content:"▴"}
+    details.sub-section .sub-inner{padding:0 8px 8px}
+    .mini-row{display:flex;align-items:center;justify-content:space-between;padding:6px 4px;border-top:1px solid var(--border)}
+    .mini-row:first-child{border-top:none}
+    .mini-row .lbl{font-size:12px}.mini-row .hint-mini{font-size:10px;color:var(--muted)}
+    select,input[type="number"]{width:100%;padding:9px 11px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;font-size:12px;outline:none;transition:border-color .2s}
+    select:focus,input[type="number"]:focus{border-color:var(--accent)}
+    .slider-row{display:flex;align-items:center;gap:8px;padding:8px 4px}
+    .slider-row input[type="range"]{flex:1;height:4px;background:var(--border);border-radius:2px;outline:none;-webkit-appearance:none}
+    .slider-row input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:var(--accent);border-radius:50%;cursor:pointer}
+    .slider-row input[type="number"]{width:70px;flex:0 0 auto;text-align:center;padding:6px 8px;font-size:12px}
+    .mini-label{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:6px 0 4px}
+    .btn{width:100%;padding:11px 14px;border:none;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s;margin-top:8px}
+    .btn.primary{background:var(--accent);color:#fff}.btn.primary:hover{background:#3d7aee}
+    .status{font-size:11px;color:var(--muted);margin-top:8px;text-align:center;min-height:14px}
+    .warn-box{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);color:var(--warn);padding:8px 10px;border-radius:8px;font-size:10.5px;line-height:1.5;margin-top:6px}
+    .info-box{background:rgba(79,140,255,.08);border:1px solid rgba(79,140,255,.25);color:var(--muted);padding:8px 10px;border-radius:8px;font-size:10px;line-height:1.5;margin-top:6px}
+    .info-box strong{color:var(--text)}
+	    .settings-io {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .btn.io-btn {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      padding: 10px 8px;
+      margin-top: 0;
+    }
+    .btn.io-btn:hover {
+      border-color: var(--accent);
+      background: #222733;
+    }
+  </style>
+</head>
+<body>
+  <div class="header"><span class="dot" id="dot"></span><span>YouTube Pure Lite</span></div>
+
+  <div class="presets">
+    <button type="button" class="preset-btn" data-preset="full-lite"><span class="emoji">🍃</span><span class="name">Full Lite</span></button>
+    <button type="button" class="preset-btn" data-preset="balanced"><span class="emoji">⚖️</span><span class="name">Balanced</span></button>
+    <button type="button" class="preset-btn" data-preset="full-quality"><span class="emoji">🎬</span><span class="name">Full Quality</span></button>
+  </div>
+  <div class="preset-note">Live updates · no reload needed</div>
+
+  <div class="row">
+    <div class="label-wrap"><span class="title">Lite Mode</span><span class="sub">Native player + CSS stripping</span></div>
+    <label class="switch"><input type="checkbox" id="isEnabled" /><span class="slider"></span></label>
+  </div>
+
+  <!-- 🎮 GAMING PIP + PiP QUALITY -->
+  <div class="row gaming">
+    <div class="label-wrap"><span class="title">🎮 Gaming PiP Mode</span><span class="sub">Hide page while gaming in PiP</span></div>
+    <label class="switch"><input type="checkbox" id="gamingPipMode" /><span class="slider"></span></label>
+  </div>
+
+  <!-- ==================== ULTRA-LITE NETWORK BLOCKER ==================== -->
+  <details class="section" open style="border:1px solid rgba(168,85,247,.4)">
+    <summary>🛡️ Ultra-Lite Network Blocker</summary>
+    <div class="inner">
+      <div class="mini-row">
+        <div>
+          <div class="lbl">Block Thumbnails &amp; Avatars in Player</div>
+          <div class="hint-mini">Network-level block on /watch pages only</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockPlayerImages"><span class="slider"></span></label>
+      </div>
+      <div class="mini-row">
+        <div>
+          <div class="lbl">Block Storyboards &amp; Hover Previews</div>
+          <div class="hint-mini">Stops scrub-bar sprites &amp; an_webp</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockStoryboards"><span class="slider"></span></label>
+      </div>
+      <div class="mini-row">
+        <div>
+          <div class="lbl">Block Heavy Telemetry</div>
+          <div class="hint-mini">qoe &amp; csi_204 (watchtime kept alive)</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockTelemetry"><span class="slider"></span></label>
+      </div>
+      <div class="mini-row">
+        <div>
+          <div class="lbl">Block Comments &amp; Live Chat API</div>
+          <div class="hint-mini">Never downloads comment/chat JSON</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockCommentsApi"><span class="slider"></span></label>
+      </div>
+      <div class="mini-row">
+        <div>
+          <div class="lbl">Block External Web Fonts</div>
+          <div class="hint-mini">Native system fonts only</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockWebFonts"><span class="slider"></span></label>
+      </div>
+      <div class="info-box">
+        <strong>Zero playback impact:</strong> video streams, ptracking &amp; watchtime stay unblocked → Watch History still records 100%.
+      </div>
+    </div>
+  </details>
+
+  <details class="section">
+    <summary>🧹 Clean UI (Hide Bloat)</summary>
+    <div class="inner">
+      <div class="mini-row">
+        <div><div class="lbl">Clean YouTube UI (Hide All Bloat)</div><div class="hint-mini">Master switch — enables toggles below</div></div>
+        <label class="switch"><input type="checkbox" id="cleanUI"><span class="slider"></span></label>
+      </div>
+
+      <details class="sub-section">
+        <summary>Video Page</summary>
+        <div class="sub-inner">
+          <div class="mini-row"><div class="lbl">Hide Video Sidebar</div><label class="switch"><input type="checkbox" id="hideSidebar"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Recommended</div><label class="switch"><input type="checkbox" id="hideRecommended"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Live Chat</div><label class="switch"><input type="checkbox" id="hideLiveChat"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Playlist</div><label class="switch"><input type="checkbox" id="hidePlaylist"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide End Screen Feed</div><label class="switch"><input type="checkbox" id="hideEndScreenFeed"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide End Screen Cards</div><label class="switch"><input type="checkbox" id="hideEndScreenCards"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Disable Annotations</div><label class="switch"><input type="checkbox" id="disableAnnotations"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Disable Native Autoplay</div><label class="switch"><input type="checkbox" id="disableAutoplay"><span class="slider"></span></label></div>
+        </div>
+      </details>
+
+      <details class="sub-section">
+        <summary>Under Video</summary>
+        <div class="sub-inner">
+          <div class="mini-row"><div class="lbl">Hide Comments</div><label class="switch"><input type="checkbox" id="hideComments"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Video Info</div><label class="switch"><input type="checkbox" id="hideVideoInfo"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Buttons Bar</div><label class="switch"><input type="checkbox" id="hideButtonsBar"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Channel</div><label class="switch"><input type="checkbox" id="hideChannel"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Description</div><label class="switch"><input type="checkbox" id="hideDescription"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Merch, Tickets, Offers</div><label class="switch"><input type="checkbox" id="hideMerch"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Fundraiser</div><label class="switch"><input type="checkbox" id="hideFundraiser"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Profile Photos</div><label class="switch"><input type="checkbox" id="hideProfilePhotos"><span class="slider"></span></label></div>
+        </div>
+      </details>
+
+      <details class="sub-section">
+        <summary>Home &amp; Search</summary>
+        <div class="sub-inner">
+          <div class="mini-row"><div class="lbl">Hide Home Feed</div><label class="switch"><input type="checkbox" id="hideHomeFeed"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Shorts</div><label class="switch"><input type="checkbox" id="hideShorts"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Mixes</div><label class="switch"><input type="checkbox" id="hideMixes"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Inapt Search Results</div><label class="switch"><input type="checkbox" id="hideInaptSearch"><span class="slider"></span></label></div>
+        </div>
+      </details>
+
+      <details class="sub-section">
+        <summary>Header &amp; Sidebar Menu</summary>
+        <div class="sub-inner">
+          <div class="mini-row"><div class="lbl">Hide Top Header</div><label class="switch"><input type="checkbox" id="hideTopHeader"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Notifications</div><label class="switch"><input type="checkbox" id="hideNotifications"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Explore &amp; Trending</div><label class="switch"><input type="checkbox" id="hideExplore"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide Subscriptions</div><label class="switch"><input type="checkbox" id="hideSubscriptions"><span class="slider"></span></label></div>
+          <div class="mini-row"><div class="lbl">Hide More from YouTube</div><label class="switch"><input type="checkbox" id="hideMoreFromYT"><span class="slider"></span></label></div>
+        </div>
+      </details>
+
+      <div class="info-box"><strong>MutationObserver:</strong> Heavy nodes are physically removed from the DOM to free RAM and prevent lazy-loaded thumbnails.</div>
+    </div>
+  </details>
+
+  <details class="section">
+    <summary>🎬 Player Settings</summary>
+    <div class="inner">
+      <div class="mini-row"><div><div class="lbl">Autoplay</div><div class="hint-mini">Start video automatically</div></div><label class="switch"><input type="checkbox" id="autoplay"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Save to Watch History</div><div class="hint-mini">Uses youtube.com/embed (not nocookie)</div></div><label class="switch"><input type="checkbox" id="saveHistory"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Subtitles / Captions</div><div class="hint-mini">Auto-show captions</div></div><label class="switch"><input type="checkbox" id="captions"><span class="slider"></span></label></div>
+      <div class="mini-label">Caption Language</div>
+      <select id="captionLang">
+        <option value="auto">Auto (browser default)</option>
+        <option value="en">English</option>
+        <option value="el">Ελληνικά</option>
+        <option value="es">Español</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="it">Italiano</option>
+        <option value="pt">Português</option>
+        <option value="ru">Русский</option>
+        <option value="ja">日本語</option>
+        <option value="zh">中文</option>
+      </select>
+      <div class="mini-label" style="margin-top:12px;">Playback Speed</div>
+      <div class="slider-row">
+        <input type="range" id="speedSlider" min="0.25" max="4.00" step="0.05" value="1.00" />
+        <input type="number" id="speedNumber" min="0.25" max="4.00" step="0.05" value="1.00" />
+      </div>
+      <div class="mini-row" style="margin-top:8px"><div><div class="lbl">🎤 Voice Boost</div><div class="hint-mini">Boost dialogue volume</div></div><label class="switch"><input type="checkbox" id="voiceBoost"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">🔊 Stable Volume</div><div class="hint-mini">Even loudness</div></div><label class="switch"><input type="checkbox" id="stableVolume"><span class="slider"></span></label></div>
+    </div>
+  </details>
+
+  <details class="section">
+    <summary>🎞️ Video Codecs &amp; FPS</summary>
+    <div class="inner">
+      <div class="mini-label">Max FPS</div>
+      <select id="maxFps">
+        <option value="60">60 FPS — Standard</option>
+        <option value="30">30 FPS — Lite (blocks 48/50/60fps)</option>
+      </select>
+      <div class="mini-row" style="margin-top:8px"><div><div class="lbl">Block AV1</div></div><label class="switch"><input type="checkbox" id="blockAV1"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Block VP9 / VP09</div></div><label class="switch"><input type="checkbox" id="blockVP9"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Block VP8</div></div><label class="switch"><input type="checkbox" id="blockVP8"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Block H.264 (AVC)</div></div><label class="switch"><input type="checkbox" id="blockH264"><span class="slider"></span></label></div>
+      <div class="warn-box">⚠️ Blocking all codecs will break playback.</div>
+    </div>
+  </details>
+
+  <details class="section">
+    <summary>🔊 Audio Codecs</summary>
+    <div class="inner">
+      <div class="mini-row"><div><div class="lbl">Block Opus</div></div><label class="switch"><input type="checkbox" id="blockOpus"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Block AAC (MP4A)</div></div><label class="switch"><input type="checkbox" id="blockAAC"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Disable Loudness Normalization</div></div><label class="switch"><input type="checkbox" id="disableLoudness"><span class="slider"></span></label></div>
+    </div>
+  </details>
+
+  <details class="section">
+    <summary>⚡ Quality &amp; Lite Extras</summary>
+    <div class="inner">
+	<div class="mini-label" style="margin-top:10px">PiP Quality (Gaming Mode)</div>
+      <select id="pipQuality">
+        <option value="same">Same as Current</option>
+        <option value="tiny">144p (tiny)</option>
+        <option value="small">240p (small)</option>
+        <option value="medium">360p (medium)</option>
+        <option value="large">480p (large)</option>
+        <option value="hd720">720p (hd720)</option>
+        <option value="hd1080">1080p (hd1080)</option>
+	  </select>
+      <div class="mini-label">Preferred Quality</div>
+      <select id="preferredQuality">
+        <option value="tiny">144p (tiny)</option>
+        <option value="small">240p (small)</option>
+        <option value="medium">360p (medium)</option>
+        <option value="large">480p (large)</option>
+        <option value="hd720">720p (HD)</option>
+        <option value="auto">Auto</option>
+      </select>
+      <div class="mini-label" style="margin-top:10px">Fullscreen Quality</div>
+      <select id="fullscreenQuality">
+        <option value="same">Same as Preferred</option>
+        <option value="medium">360p (medium)</option>
+        <option value="large">480p (large)</option>
+        <option value="hd720">720p (hd720)</option>
+        <option value="hd1080">1080p (hd1080)</option>
+        <option value="auto">Auto</option>
+      </select>
+      <div class="mini-row" style="margin-top:10px"><div><div class="lbl">⚡ Flat UI / Zero Animations</div></div><label class="switch"><input type="checkbox" id="flatUI"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Disable Ambient Mode / Glow</div></div><label class="switch"><input type="checkbox" id="hideAmbient"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Preload = none</div></div><label class="switch"><input type="checkbox" id="preloadNone"><span class="slider"></span></label></div>
+      <div class="mini-row"><div><div class="lbl">Pause When Tab Hidden</div></div><label class="switch"><input type="checkbox" id="pauseBackground"><span class="slider"></span></label></div>
+    </div>
+  </details>
+
+  <div class="settings-io">
+    <button type="button" class="btn io-btn" id="exportBtn" title="Download all settings as JSON">📤 Export Settings</button>
+    <button type="button" class="btn io-btn" id="importBtn" title="Load settings from a JSON file">📥 Import Settings</button>
+    <input type="file" id="importFile" accept=".json,application/json" style="display:none" />
+  </div>
+
+  <button type="button" class="btn primary" id="saveBtn">Save &amp; Apply</button>
+  <div class="status" id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

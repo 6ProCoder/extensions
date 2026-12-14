@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lite Player · YouTube Pure Lite</title>
+  <style>
+    :root {
+      --bg: #0b0d11; --bar: #12151b; --border: #232833;
+      --text: #e8eaf0; --muted: #8b90a0; --accent: #4f8cff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .topbar {
+      height: 56px; background: var(--bar);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 14px; flex-shrink: 0;
+    }
+    .brand { font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .brand .tag { font-size: 9.5px; background: var(--accent); color: #fff; padding: 2px 6px; border-radius: 4px; font-weight: 600; letter-spacing: 0.4px; }
+    .url-bar { flex: 1; display: flex; gap: 6px; min-width: 0; }
+    .url-bar input { flex: 1; min-width: 0; padding: 8px 12px; background: #0f1218; color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; outline: none; transition: border-color 0.2s; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .url-bar input:focus { border-color: var(--accent); }
+    .url-bar input::placeholder { color: var(--muted); font-family: inherit; }
+    .watch-btn { padding: 8px 16px; background: var(--accent); color: #fff; border: none; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: background 0.15s; white-space: nowrap; }
+    .watch-btn:hover { background: #3d7aee; }
+    .watch-btn:active { transform: scale(0.97); }
+    .actions { display: flex; gap: 6px; flex-shrink: 0; align-items: center; }
+    .btn { padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background 0.15s, border-color 0.15s; white-space: nowrap; }
+    .btn:hover { background: #1a1d24; border-color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: #3d7aee; }
+
+    /* Quick pill dropdowns */
+    .pill-select {
+      padding: 7px 10px;
+      background: #0f1218;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+      transition: border-color 0.2s;
+    }
+    .pill-select:hover, .pill-select:focus { border-color: var(--accent); }
+
+    .stage { position: relative; height: calc(100vh - 56px); width: 100vw; background: #000; }
+    .stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .error { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: var(--muted); font-size: 14px; text-align: center; padding: 24px; }
+    .error.visible { display: flex; }
+    .error a { color: var(--accent); }
+    .hint-pip { position: fixed; bottom: 12px; left: 12px; background: rgba(20, 20, 24, 0.8); border: 1px solid var(--border); color: var(--muted); padding: 6px 10px; border-radius: 8px; font-size: 11px; z-index: 10; pointer-events: none; backdrop-filter: blur(6px); transition: opacity 0.3s; }
+    .hint-pip.fade { opacity: 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🎥 <span>Lite</span><span class="tag">ZERO BLOAT</span></div>
+
+    <div class="url-bar">
+      <input type="text" id="urlInput" placeholder="Paste YouTube URL or Video ID..." />
+      <button type="button" class="watch-btn" id="watchBtn">Watch</button>
+    </div>
+
+    <div class="actions">
+      <select id="qualityPill" class="pill-select" title="Quality">
+        <option value="">Quality</option>
+        <option value="tiny">144p</option>
+        <option value="small">240p</option>
+        <option value="medium">360p</option>
+        <option value="large">480p</option>
+        <option value="hd720">720p</option>
+        <option value="hd1080">1080p</option>
+        <option value="auto">Auto</option>
+      </select>
+      <select id="speedPill" class="pill-select" title="Speed">
+        <option value="">Speed</option>
+        <option value="0.5">0.5×</option>
+        <option value="0.75">0.75×</option>
+        <option value="1">1×</option>
+        <option value="1.25">1.25×</option>
+        <option value="1.5">1.5×</option>
+        <option value="1.75">1.75×</option>
+        <option value="2">2×</option>
+        <option value="2.5">2.5×</option>
+        <option value="3">3×</option>
+      </select>
+      <a class="btn primary" id="fullBtn" href="#" target="_blank" rel="noopener">Full ↗</a>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <iframe id="playerFrame" src="about:blank" title="Lite YouTube Player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <div class="error" id="errorBox">
+      <div>⚠️ No video loaded.</div>
+      <div>Paste a YouTube URL above and click Watch.</div>
+    </div>
+  </div>
+
+  <div class="hint-pip" id="pipHint">💡 Press <strong>Alt+A</strong> inside the video for Picture-in-Picture</div>
+
+  <script src="player.js"></script>
+</body>
+</html>
