@@ -45,7 +45,7 @@ Or copy the raw content of the JSON file into a new local file (`youtube-pure-li
 | 🎨 **Visual & Performance** | Flat UI, Preload `none`, Ambient OFF |
 | 🛡️ **Network Blocker** | Telemetry, Comments API & Web Fonts blocked (Storyboards ON) |
 | 🧹 **Clean UI** | Watch page clutter hidden (Home, Shorts & Sidebar kept visible) |
-| 📝 **Watch History** | ✅ ON (`saveHistory: true`) |
+| 📝 **Watch History** | ❎ OFF (`saveHistory: false`) |
 
 ### 🛠️ Customizing After Import
 
