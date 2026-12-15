@@ -1,8 +1,7 @@
 {
   "_meta": {
     "extension": "Lite Mode",
-    "version": "1.2.0",
-    "exportedAt": "2026-12-14T20:34:15.476Z"
+    "version": "1.2.0"
   },
   "savedProfiles": [
     {
@@ -71,11 +70,16 @@
     "www.youtube.com"
   ],
   "currentUA": "Opera/9.80 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
-  "isEnabled": false,
+  "isEnabled": true,
   "saveData": true,
   "blockImages": false,
-  "blockVideos": false,
+  "blockVideos": true,
   "blockFonts": true,
-  "blockStyles": true,
-  "builderSize": "8"
+  "blockStyles": false,
+  "builderSize": "8",
+  "block3rdParty": false,
+  "blockTelemetry": true,
+  "blockIframes": true,
+  "blockXHR": false,
+  "blockScripts": false
 }
