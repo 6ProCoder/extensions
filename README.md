@@ -3,8 +3,8 @@ Here I will upload various browser extensions for PC.
 
 ## 📂 Categories (Branches)
 The extensions are organized into separate **branches** by category so everything stays clean:
-* **[Roblox](../../tree/6ProCoder-roblox-extensions)** – Extensions and tools for Roblox *(includes 🇬🇧 English & 🇬🇷 Greek versions)*.
-* **[Break Timer](../../tree/6ProCoder-break-timer-extensions)** – Great for adults getting screen-dizzy and kids who need strict break limits *(includes 🇬🇧 English & 🇬🇷 Greek versions)*.
+* **[Roblox](../../tree/6ProCoder-roblox-extensions)** – Extensions and tools for Roblox.
+* **[Break Timer](../../tree/6ProCoder-break-timer-extensions)** – Great for adults getting screen-dizzy and kids who need strict break limits.
 * **[Lite Mode](../../tree/6ProCoder-lite-mode-extensions)** – Ultra-lightweight browsing with custom User-Agents, Save-Data headers, and resource blocking.
 * **[YouTube Pure Lite](../../tree/6ProCoder-youtube-pure-lite-extensions)** – Distraction-free, lightweight YouTube experience for faster loading and lower resource usage.
 * *(More categories coming soon!)*
