@@ -16,6 +16,13 @@
     "hideSubscriptions", "hideMoreFromYT"
   ];
 
+  // 🆕 Pseudo-toggles — applied automatically when cleanUI is ON
+  // (not user-configurable, always on with the master switch)
+  const ALWAYS_WITH_CLEANUI = [
+    "hideSnackbars",
+    "fullscreenFix"
+  ];
+
   const SELECTORS = {
     hideSidebar: [
       "#secondary", "#secondary-inner",
@@ -48,6 +55,21 @@
       ".annotation", ".video-annotations"
     ],
     disableAutoplay: [".ytp-autonav-toggle-button[aria-checked='true']"],
+
+    // 🆕 Snackbars / toasts / mealbar promos
+    hideSnackbars: [
+      "snackbar-view-model",
+      ".snackbarViewModelHost",
+      "tp-yt-paper-toast",
+      "ytm-mealbar-promo-renderer",
+      "yt-mealbar-promo-renderer",
+      "ytd-mealbar-promo-renderer",
+      "ytm-snackbar-view-model",
+      "ytm-snackbar",
+      ".ytm-snackbar",
+      "#toast",
+      "#snackbar"
+    ],
 
     hideComments: [
       "#comments", "ytd-comments", "ytd-comment-section-renderer",
@@ -144,8 +166,61 @@
   const REMOVABLE_TOGGLES = new Set([
     "hideComments", "hideRecommended", "hideSidebar", "hideLiveChat",
     "hidePlaylist", "hideShorts", "hideMerch", "hideHomeFeed",
-    "hideMixes", "hideInaptSearch"
+    "hideMixes", "hideInaptSearch",
+    // 🆕 Snackbars are also physically removed (not just hidden)
+    "hideSnackbars"
   ]);
+
+  // Fullscreen fix CSS — injected whenever cleanUI is ON
+  const FULLSCREEN_FIX_CSS = `
+    /* Fullscreen fix for m.youtube.com + desktop */
+    :fullscreen video,
+    :-webkit-full-screen video,
+    .player-container:fullscreen video,
+    ytm-player:fullscreen video,
+    ytm-player :fullscreen video {
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      object-fit: contain !important;
+      transform: none !important;
+      top: 0 !important;
+      left: 0 !important;
+      position: fixed !important;
+    }
+
+    /* Reset parent container transforms that cause over-zoom */
+    :fullscreen .html5-video-container,
+    :-webkit-full-screen .html5-video-container,
+    :fullscreen .html5-video-player,
+    :-webkit-full-screen .html5-video-player,
+    ytm-player:fullscreen,
+    ytm-player:-webkit-full-screen,
+    ytm-player:fullscreen .player-container,
+    ytm-player:-webkit-full-screen .player-container,
+    .player-container:fullscreen,
+    .player-container:-webkit-full-screen {
+      transform: none !important;
+      -webkit-transform: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      top: 0 !important;
+      left: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      max-width: 100vw !important;
+      max-height: 100vh !important;
+      position: fixed !important;
+      inset: 0 !important;
+    }
+
+    /* Hide video overlays that misalign on fullscreen */
+    :fullscreen .ytp-chrome-bottom,
+    :-webkit-full-screen .ytp-chrome-bottom {
+      transform: none !important;
+    }
+  `;
 
   const READ_KEYS = [
     "isEnabled", "cleanUI", "blockPlayerImages", "gamingPipMode",
@@ -162,6 +237,7 @@
   let observer = null;
   let pendingRemovals = null;
   let lastReportedWatchState = null;
+  let cleanUIActive = false;
 
   function getHead() {
     return document.head ||
@@ -181,10 +257,22 @@
   }
 
   function buildCss() {
-    if (activeToggles.size === 0) return "";
+    if (activeToggles.size === 0 && !cleanUIActive) return "";
     const parts = [];
+
+    // 🆕 Snackbars (always when cleanUI is ON, no separate toggle needed)
+    if (cleanUIActive) {
+      const sels = SELECTORS.hideSnackbars;
+      if (sels && sels.length > 0) {
+        parts.push(`${sels.join(",\n")} { display: none !important; }`);
+      }
+      // 🆕 Fullscreen fix
+      parts.push(FULLSCREEN_FIX_CSS);
+    }
+
     for (const key of activeToggles) {
       if (key === "disableAutoplay") continue;
+      if (key === "hideSnackbars") continue; // already added above
       const sels = SELECTORS[key];
       if (!sels) continue;
       parts.push(`${sels.join(",\n")} { display: none !important; }`);
@@ -207,9 +295,13 @@
   }
 
   function runRemovals() {
-    if (activeToggles.size === 0) return;
+    const effectiveToggles = new Set(activeToggles);
+    // 🆕 Add snackbars to removals when cleanUI is ON
+    if (cleanUIActive) effectiveToggles.add("hideSnackbars");
+
+    if (effectiveToggles.size === 0) return;
     const selectors = [];
-    for (const key of activeToggles) {
+    for (const key of effectiveToggles) {
       if (!REMOVABLE_TOGGLES.has(key)) continue;
       const sels = SELECTORS[key];
       if (sels) selectors.push(...sels);
@@ -286,7 +378,17 @@
     broadcastSettings(settings);
     activeToggles.clear();
 
-    if (!settings || settings.isEnabled !== true || settings.cleanUI !== true) {
+    if (!settings || settings.isEnabled !== true) {
+      cleanUIActive = false;
+      applyCss();
+      stopObserver();
+      return;
+    }
+
+    // 🆕 cleanUI master switch controls snackbars + fullscreen fix
+    cleanUIActive = settings.cleanUI === true;
+
+    if (!cleanUIActive) {
       applyCss();
       stopObserver();
       return;
@@ -298,13 +400,10 @@
 
     applyCss();
 
-    if (activeToggles.size > 0) {
-      startObserver();
-      scheduleRemovals();
-      applyAutoplayToggle();
-    } else {
-      stopObserver();
-    }
+    // Even if no individual toggle is active, snackbars removal still needs observer
+    startObserver();
+    scheduleRemovals();
+    applyAutoplayToggle();
   }
 
   function loadAndApply() {
