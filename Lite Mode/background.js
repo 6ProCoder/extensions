@@ -20,10 +20,30 @@ const DEFAULT_UA =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
   `(KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Mobile Safari/537.36`;
 
+// Existing rule IDs
 const RID_HEADERS       = 1001;
 const RID_BLOCK         = 1002;
 const RID_REDIRECT      = 1003;
-const RID_FORCE_HEADERS = 1004; // Force-enable: always spoof UA (ignores excluded)
+const RID_FORCE_HEADERS = 1004;
+
+// 🆕 Granular Lite Blocking rule IDs (5001–5005)
+const RID_BLOCK_3RD_PARTY = 5001;  // Third-party requests (with media exceptions)
+const RID_BLOCK_TELEMETRY = 5002;  // WebSocket, ping, beacon, stats endpoints
+const RID_BLOCK_IFRAMES   = 5003;  // Sub-frames
+const RID_BLOCK_XHR       = 5004;  // XHR / fetch
+const RID_BLOCK_SCRIPTS   = 5005;  // All JS
+
+const ALL_LITE_BLOCK_RIDS = [
+  RID_BLOCK_3RD_PARTY,
+  RID_BLOCK_TELEMETRY,
+  RID_BLOCK_IFRAMES,
+  RID_BLOCK_XHR,
+  RID_BLOCK_SCRIPTS
+];
+
+// Essential media domains that must NEVER be blocked by 3rd-party rule
+// when the initiator is youtube.com / youtube-nocookie.com
+const YOUTUBE_MEDIA_DOMAINS = [];
 
 const BASE_EXCLUDED_DOMAINS = [];
 const MEDIA_ALLOWED_DOMAINS = [];
@@ -82,7 +102,7 @@ function clientHintHeaders(ua) {
 }
 
 // -----------------------------------------------------------------
-// Badge (silent — no console.log)
+// Badge
 // -----------------------------------------------------------------
 async function updateBadge(isEnabled) {
   try {
@@ -110,7 +130,13 @@ async function readState() {
     "blockStyles",
     "excludedDomains",
     "forcedDomains",
-    "blockMedia"
+    "blockMedia",
+    // 🆕 New network-level lite blocking toggles
+    "block3rdParty",
+    "blockTelemetry",
+    "blockIframes",
+    "blockXHR",
+    "blockScripts"
   ]);
 
   const legacyBlockMedia = res.blockMedia === true;
@@ -144,7 +170,13 @@ async function readState() {
       : [],
     forcedDomains: Array.isArray(res.forcedDomains)
       ? res.forcedDomains.filter((d) => typeof d === "string" && d.length > 0)
-      : []
+      : [],
+    // 🆕
+    block3rdParty: res.block3rdParty === true,
+    blockTelemetry: res.blockTelemetry === true,
+    blockIframes: res.blockIframes === true,
+    blockXHR: res.blockXHR === true,
+    blockScripts: res.blockScripts === true
   };
 }
 
@@ -158,13 +190,127 @@ function normalizeHostname(d) {
 
 function buildExcludedDomains(state) {
   const set = new Set(BASE_EXCLUDED_DOMAINS);
-  // Forced domains override excluded — remove from exclusion list.
   const forcedSet = new Set(state.forcedDomains.map(normalizeHostname));
   for (const d of state.excludedDomains) {
     const h = normalizeHostname(d);
     if (h && !forcedSet.has(h)) set.add(h);
   }
   return Array.from(set);
+}
+
+// -----------------------------------------------------------------
+// 🆕 Build the 5 granular lite-block rules (independent, toggleable)
+// -----------------------------------------------------------------
+function buildLiteBlockRules(state) {
+  const rules = [];
+
+  // 5001 — Block 3rd-party requests (with YouTube media exception)
+  if (state.block3rdParty) {
+    rules.push({
+      id: RID_BLOCK_3RD_PARTY,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        domainType: "thirdParty",
+        // Exception: allow googlevideo/ytimg/ggpht when initiated by YouTube
+        excludedInitiatorDomains: ["youtube.com", "www.youtube.com", "m.youtube.com", "youtube-nocookie.com"],
+        excludedRequestDomains: YOUTUBE_MEDIA_DOMAINS,
+        resourceTypes: [
+          "main_frame", "sub_frame", "stylesheet", "script",
+          "xmlhttprequest", "image", "media", "font", "other"
+        ]
+      }
+    });
+  }
+
+  // 5002 — Block WebSockets, Ping, Beacon, Stats endpoints (SAFE)
+  if (state.blockTelemetry) {
+    rules.push({
+      id: RID_BLOCK_TELEMETRY,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        // Method A: block by resource type
+        resourceTypes: ["websocket", "ping", "csp_report"]
+      }
+    });
+    // Method B: block by URL filter (stats/log endpoints)
+    rules.push({
+      id: RID_BLOCK_TELEMETRY + 100,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        urlFilter: "/api/stats/",
+        resourceTypes: ["xmlhttprequest", "ping", "other"]
+      }
+    });
+    rules.push({
+      id: RID_BLOCK_TELEMETRY + 200,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        urlFilter: "csi_204",
+        resourceTypes: ["xmlhttprequest", "ping", "other"]
+      }
+    });
+    rules.push({
+      id: RID_BLOCK_TELEMETRY + 300,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        urlFilter: "log_event",
+        resourceTypes: ["xmlhttprequest", "ping", "other"]
+      }
+    });
+  }
+
+  // 5003 — Block Subdocuments / Iframes
+  if (state.blockIframes) {
+    rules.push({
+      id: RID_BLOCK_IFRAMES,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        resourceTypes: ["sub_frame"]
+      }
+    });
+  }
+
+  // 5004 — Block XHR / Fetch API Calls
+  if (state.blockXHR) {
+    rules.push({
+      id: RID_BLOCK_XHR,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        resourceTypes: ["xmlhttprequest"]
+      }
+    });
+  }
+
+  // 5005 — Block JavaScript (Extreme mode)
+  if (state.blockScripts) {
+    rules.push({
+      id: RID_BLOCK_SCRIPTS,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        resourceTypes: ["script"]
+      }
+    });
+  }
+
+  return rules;
+}
+
+function collectLiteBlockRuleIds() {
+  return [
+    RID_BLOCK_3RD_PARTY,
+    RID_BLOCK_TELEMETRY, RID_BLOCK_TELEMETRY + 100, RID_BLOCK_TELEMETRY + 200, RID_BLOCK_TELEMETRY + 300,
+    RID_BLOCK_IFRAMES,
+    RID_BLOCK_XHR,
+    RID_BLOCK_SCRIPTS
+  ];
 }
 
 // -----------------------------------------------------------------
@@ -177,20 +323,20 @@ async function applyState() {
     const forcedDomains = state.forcedDomains.map(normalizeHostname).filter(Boolean);
 
     const existing = await chrome.declarativeNetRequest.getDynamicRules();
+    const liteBlockIds = collectLiteBlockRuleIds();
     const removeRuleIds = existing
       .map((r) => r.id)
       .filter((id) =>
         id === RID_HEADERS ||
         id === RID_BLOCK ||
         id === RID_REDIRECT ||
-        id === RID_FORCE_HEADERS
+        id === RID_FORCE_HEADERS ||
+        liteBlockIds.includes(id)
       );
 
     const addRules = [];
 
-    // -------- FORCE-ENABLE HEADERS (highest priority) --------
-    // These sites ALWAYS get the spoofed UA + Save-Data, even if
-    // isEnabled is false. Priority 100 wins over normal headers.
+    // -------- FORCE-ENABLE HEADERS (priority 100) --------
     if (forcedDomains.length > 0) {
       const forceHeaders = [
         { header: "User-Agent", operation: "set", value: state.userAgent },
@@ -214,7 +360,7 @@ async function applyState() {
       });
     }
 
-    // -------- NORMAL HEADERS (if isEnabled) --------
+    // -------- NORMAL HEADERS --------
     if (state.isEnabled) {
       const requestHeaders = [
         { header: "User-Agent", operation: "set", value: state.userAgent },
@@ -257,7 +403,7 @@ async function applyState() {
         });
       }
 
-      // Block media
+      // Media blocking
       const mediaTypes = [];
       if (state.blockImages) mediaTypes.push("image");
       if (state.blockVideos) mediaTypes.push("media");
@@ -280,13 +426,15 @@ async function applyState() {
           }
         });
       }
+
+      // 🆕 Granular network-level blocking rules (5001–5005)
+      const liteBlockRules = buildLiteBlockRules(state);
+      addRules.push(...liteBlockRules);
     }
 
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
     await updateBadge(state.isEnabled);
-  } catch (_err) {
-    // Silent error — no console spam
-  }
+  } catch (_err) {}
 }
 
 // -----------------------------------------------------------------
@@ -300,7 +448,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const keys = [
     "isEnabled", "userAgent", "saveData",
     "blockImages", "blockVideos", "blockFonts", "blockStyles",
-    "excludedDomains", "forcedDomains"
+    "excludedDomains", "forcedDomains",
+    // 🆕
+    "block3rdParty", "blockTelemetry", "blockIframes", "blockXHR", "blockScripts"
   ];
   if (keys.some((k) => k in changes)) {
     applyState();
@@ -353,7 +503,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
-  // ✅ NEW: Force-enable site
   if (msg.type === "FORCE_SITE" && typeof msg.hostname === "string") {
     (async () => {
       try {
@@ -362,7 +511,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const { forcedDomains } = await chrome.storage.local.get("forcedDomains");
         const list = Array.isArray(forcedDomains) ? forcedDomains.slice() : [];
         if (!list.includes(host)) list.push(host);
-        // Remove from excluded if present (mutual exclusion)
         const { excludedDomains } = await chrome.storage.local.get("excludedDomains");
         const excl = Array.isArray(excludedDomains)
           ? excludedDomains.filter((d) => normalizeHostname(d) !== host)
@@ -377,7 +525,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
-  // ✅ NEW: Un-force site
   if (msg.type === "UNFORCE_SITE" && typeof msg.hostname === "string") {
     (async () => {
       try {

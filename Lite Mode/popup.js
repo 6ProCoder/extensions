@@ -136,7 +136,12 @@ const STORAGE_KEYS = {
   forcedDomains: "forcedDomains",
   savedProfiles: "savedProfiles",
   customCatalog: "customCatalog",
-  builderSize: "builderSize"
+  builderSize: "builderSize",
+  block3rdParty: "block3rdParty",
+  blockTelemetry: "blockTelemetry",
+  blockIframes: "blockIframes",
+  blockXHR: "blockXHR",
+  blockScripts: "blockScripts"
 };
 
 const BASE_EXCLUDED = new Set(["googleapis.com"]);
@@ -174,6 +179,12 @@ const savedBadge     = document.getElementById("savedBadge");
 const builderBadge   = document.getElementById("builderBadge");
 const mediaBadge     = document.getElementById("mediaBadge");
 const sitesBadge     = document.getElementById("sitesBadge");
+const block3rdPartyEl = document.getElementById("block3rdParty");
+const blockTelemetryEl = document.getElementById("blockTelemetry");
+const blockIframesEl   = document.getElementById("blockIframes");
+const blockXHREl       = document.getElementById("blockXHR");
+const blockScriptsEl   = document.getElementById("blockScripts");
+const netBlockBadge    = document.getElementById("netBlockBadge");
 
 const chipRefs = {
   prefix:  document.getElementById("chipPrefix"),
@@ -235,6 +246,17 @@ function updateMediaBadge() {
 function updateSitesBadge() {
   const count = forcedDomains.length + excludedDomains.length;
   if (sitesBadge) sitesBadge.textContent = String(count);
+}
+
+function updateNetBlockBadge() {
+  const count = [
+    block3rdPartyEl.checked,
+    blockTelemetryEl.checked,
+    blockIframesEl.checked,
+    blockXHREl.checked,
+    blockScriptsEl.checked
+  ].filter(Boolean).length;
+  if (netBlockBadge) netBlockBadge.textContent = String(count);
 }
 
 // -----------------------------------------------------------------
@@ -748,6 +770,11 @@ async function loadState() {
     STORAGE_KEYS.savedProfiles,
     STORAGE_KEYS.customCatalog,
     STORAGE_KEYS.builderSize,
+    STORAGE_KEYS.block3rdParty,
+    STORAGE_KEYS.blockTelemetry,
+    STORAGE_KEYS.blockIframes,
+    STORAGE_KEYS.blockXHR,
+    STORAGE_KEYS.blockScripts,
     "blockMedia"
   ]);
 
@@ -758,6 +785,12 @@ async function loadState() {
   blockVideosEl.checked = res.blockVideos !== undefined ? res.blockVideos === true : legacy;
   blockFontsEl.checked  = res.blockFonts  !== undefined ? res.blockFonts  === true : legacy;
   blockStylesEl.checked = res.blockStyles === true;
+
+  block3rdPartyEl.checked = res.block3rdParty === true;
+  blockTelemetryEl.checked = res.blockTelemetry === true;
+  blockIframesEl.checked   = res.blockIframes === true;
+  blockXHREl.checked       = res.blockXHR === true;
+  blockScriptsEl.checked   = res.blockScripts === true;
 
   excludedDomains = Array.isArray(res.excludedDomains) ? res.excludedDomains.slice() : [];
   forcedDomains   = Array.isArray(res.forcedDomains)   ? res.forcedDomains.slice()   : [];
@@ -779,6 +812,7 @@ async function loadState() {
   renderSavedChips();
   renderDomainChips();
   updateMediaBadge();
+  updateNetBlockBadge();
   updateDot();
   await detectCurrentHostname();
 }
@@ -795,7 +829,12 @@ async function saveAndApply() {
     [STORAGE_KEYS.blockVideos]: blockVideosEl.checked === true,
     [STORAGE_KEYS.blockFonts]:  blockFontsEl.checked === true,
     [STORAGE_KEYS.blockStyles]: blockStylesEl.checked === true,
-    [STORAGE_KEYS.builderSize]: builderSizeEl.value
+    [STORAGE_KEYS.builderSize]: builderSizeEl.value,
+    [STORAGE_KEYS.block3rdParty]: block3rdPartyEl.checked === true,
+    [STORAGE_KEYS.blockTelemetry]: blockTelemetryEl.checked === true,
+    [STORAGE_KEYS.blockIframes]:   blockIframesEl.checked === true,
+    [STORAGE_KEYS.blockXHR]:       blockXHREl.checked === true,
+    [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true
   };
   try { await chrome.storage.local.remove("blockMedia"); } catch (_) {}
 
@@ -824,7 +863,12 @@ function buildExportPayload() {
     blockVideos: blockVideosEl.checked === true,
     blockFonts:  blockFontsEl.checked === true,
     blockStyles: blockStylesEl.checked === true,
-    builderSize: builderSizeEl.value
+    builderSize: builderSizeEl.value,
+    block3rdParty: block3rdPartyEl.checked === true,
+    blockTelemetry: blockTelemetryEl.checked === true,
+    blockIframes:   blockIframesEl.checked === true,
+    blockXHR:       blockXHREl.checked === true,
+    blockScripts:   blockScriptsEl.checked === true
   };
 }
 
@@ -907,6 +951,11 @@ async function handleImportFile(file) {
     if (typeof parsed.blockVideos === "boolean") blockVideosEl.checked = parsed.blockVideos;
     if (typeof parsed.blockFonts  === "boolean") blockFontsEl.checked  = parsed.blockFonts;
     if (typeof parsed.blockStyles === "boolean") blockStylesEl.checked = parsed.blockStyles;
+    if (typeof parsed.block3rdParty === "boolean") block3rdPartyEl.checked = parsed.block3rdParty;
+    if (typeof parsed.blockTelemetry === "boolean") blockTelemetryEl.checked = parsed.blockTelemetry;
+    if (typeof parsed.blockIframes === "boolean") blockIframesEl.checked = parsed.blockIframes;
+    if (typeof parsed.blockXHR === "boolean") blockXHREl.checked = parsed.blockXHR;
+    if (typeof parsed.blockScripts === "boolean") blockScriptsEl.checked = parsed.blockScripts;
     if (parsed.blockMedia === true) {
       blockImagesEl.checked = blockVideosEl.checked = blockFontsEl.checked = true;
     }
@@ -924,13 +973,19 @@ async function handleImportFile(file) {
       [STORAGE_KEYS.blockVideos]: blockVideosEl.checked === true,
       [STORAGE_KEYS.blockFonts]:  blockFontsEl.checked === true,
       [STORAGE_KEYS.blockStyles]: blockStylesEl.checked === true,
-      [STORAGE_KEYS.builderSize]: builderSizeEl.value
+      [STORAGE_KEYS.builderSize]: builderSizeEl.value,
+      [STORAGE_KEYS.block3rdParty]: block3rdPartyEl.checked === true,
+      [STORAGE_KEYS.blockTelemetry]: blockTelemetryEl.checked === true,
+      [STORAGE_KEYS.blockIframes]:   blockIframesEl.checked === true,
+      [STORAGE_KEYS.blockXHR]:       blockXHREl.checked === true,
+      [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true
     });
 
     syncBuilderFromUA(uaInput.value);
     renderSavedChips();
     renderDomainChips();
     updateMediaBadge();
+    updateNetBlockBadge();
     updateDot();
 
     try { await chrome.runtime.sendMessage({ type: "APPLY_STATE" }); } catch (_) {}
@@ -958,18 +1013,25 @@ async function handleReset() {
       [STORAGE_KEYS.blockVideos]: false,
       [STORAGE_KEYS.blockFonts]:  false,
       [STORAGE_KEYS.blockStyles]: false,
-      [STORAGE_KEYS.builderSize]: "8"
+      [STORAGE_KEYS.builderSize]: "8",
+      [STORAGE_KEYS.block3rdParty]: false,
+      [STORAGE_KEYS.blockTelemetry]: false,
+      [STORAGE_KEYS.blockIframes]: false,
+      [STORAGE_KEYS.blockXHR]: false,
+      [STORAGE_KEYS.blockScripts]: false
     });
 
     toggleEl.checked     = true;
     saveDataEl.checked   = true;
     blockImagesEl.checked = blockVideosEl.checked = blockFontsEl.checked = blockStylesEl.checked = false;
+    block3rdPartyEl.checked = blockTelemetryEl.checked = blockIframesEl.checked = blockXHREl.checked = blockScriptsEl.checked = false;
     uaInput.value        = DEFAULT_UA;
 
     syncBuilderFromUA(DEFAULT_UA);
     renderSavedChips();
     renderDomainChips();
     updateMediaBadge();
+    updateNetBlockBadge();
     updateDot();
 
     try { await chrome.runtime.sendMessage({ type: "APPLY_STATE" }); } catch (_) {}
@@ -987,7 +1049,12 @@ function attachLiveWrites() {
     ["blockImages", "blockImages"],
     ["blockVideos", "blockVideos"],
     ["blockFonts", "blockFonts"],
-    ["blockStyles", "blockStyles"]
+    ["blockStyles", "blockStyles"],
+    ["block3rdParty", "block3rdParty"],
+    ["blockTelemetry", "blockTelemetry"],
+    ["blockIframes", "blockIframes"],
+    ["blockXHR", "blockXHR"],
+    ["blockScripts", "blockScripts"]
   ].forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1063,6 +1130,10 @@ forceBtn.addEventListener("click", toggleForce);
 
 [blockImagesEl, blockVideosEl, blockFontsEl, blockStylesEl].forEach((el) => {
   el.addEventListener("change", () => updateMediaBadge());
+});
+
+[block3rdPartyEl, blockTelemetryEl, blockIframesEl, blockXHREl, blockScriptsEl].forEach((el) => {
+  el.addEventListener("change", () => updateNetBlockBadge());
 });
 
 // Init

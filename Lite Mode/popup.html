@@ -490,6 +490,12 @@
       opacity: 0.7;
     }
     .domain-chip .del:hover { background: rgba(239,68,68,0.2); color: var(--danger); opacity: 1; }
+
+    .media-label > span[style*="padding:1px"] {
+      margin-left: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
   </style>
 </head>
 <body>
@@ -676,12 +682,77 @@
           <label class="switch"><input type="checkbox" id="blockStyles"><span class="slider"></span></label>
         </div>
       </div>
-      <!-- <div class="row" style="margin-top: 8px; margin-bottom: 0; background: transparent; border: 1px solid var(--border); padding: 8px 10px;"> -->
-        <!-- <div class="label-wrap"> -->
-          <!-- <span class="title" style="font-size: 11.5px;">🛡️ Always allow video hosts</span> -->
-          <!-- <span class="sub" style="font-size: 10px;">googlevideo.com &amp; ytimg.com never blocked</span> -->
-        <!-- </div> -->
-      <!-- </div> -->
+    </div>
+  </details>
+
+  <!-- ================== NETWORK BLOCKING (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="netBlockSection">
+    <summary>
+      <span>🛡️ Network Blocking (Lite)</span>
+      <span class="summary-badge" id="netBlockBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+
+      <!-- 5001: Block 3rd-Party -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🌐</span> Block 3rd-Party Requests
+            <span style="font-size:9px;background:rgba(34,197,94,0.2);color:#22c55e;padding:1px 6px;border-radius:4px;font-weight:700;">SAFE</span>
+          </div>
+          <div class="media-hint">Blocks ads/trackers from other domains.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="block3rdParty"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5002: Block Telemetry -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">📡</span> Block WebSockets &amp; Beacon
+            <span style="font-size:9px;background:rgba(34,197,94,0.2);color:#22c55e;padding:1px 6px;border-radius:4px;font-weight:700;">ZERO-BREAK</span>
+          </div>
+          <div class="media-hint">WebSocket, ping, beacon, /api/stats/, csi_204, log_event</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockTelemetry"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5003: Block Iframes -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🖼️</span> Block Iframes
+            <span style="font-size:9px;background:rgba(245,158,11,0.2);color:#f59e0b;padding:1px 6px;border-radius:4px;font-weight:700;">MODERATE</span>
+          </div>
+          <div class="media-hint">Blocks all sub_frames</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockIframes"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5004: Block XHR/Fetch -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">⚡</span> Block XHR / Fetch API
+            <span style="font-size:9px;background:rgba(239,68,68,0.2);color:#ef4444;padding:1px 6px;border-radius:4px;font-weight:700;">BREAKS DYNAMIC SITES</span>
+          </div>
+          <div class="media-hint">Blocks XMLHttpRequest / fetch() calls. Breaks SPAs.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockXHR"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5005: Block JavaScript -->
+      <div class="media-item">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🚫</span> Block JavaScript
+            <span style="font-size:9px;background:rgba(168,85,247,0.2);color:#a855f7;padding:1px 6px;border-radius:4px;font-weight:700;">STATIC WEB MODE</span>
+          </div>
+          <div class="media-hint">Extreme. Blocks all &lt;script&gt; tags. Static HTML only.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockScripts"><span class="slider"></span></label>
+      </div>
+
     </div>
   </details>
 
