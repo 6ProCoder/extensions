@@ -37,11 +37,16 @@ Or copy the raw content of the JSON file into a new local file (`lite-mode.json`
 | 🍃 **Current UA** | Opera 9.80 (Android 15, Pixel 9) |
 | ⭐ **Saved Profiles** | 14 curated mobile & ultra-lite UAs |
 | ✅ **Force-Enabled Sites** | `https://www.youtube.com`, `https://m.youtube.com` |
-| 🚫 **Excluded Sites** | `https://roblox.com` |
+| 🚫 **Excluded Sites** | `https://www.roblox.com` |
 | 🖼️ **Block Images** | ❎ OFF |
-| 🎬 **Block Videos** | ❎ OFF |
+| 🎬 **Block Videos** | ✅ ON |
 | 🎨 **Block Fonts** | ✅ ON |
-| 📄 **Block Stylesheets** | ✅ ON |
+| 📄 **Block Stylesheets** | ❎ OFF |
+| 🌐 **Block 3rd-Party Requests** | ❎ OFF |
+| 📡 **Block WebSockets & Beacon** | ✅ ON |
+| 🖼️ **Block Iframes** | ✅ ON |
+| ⚡ **Block XHR / Fetch API** | ❎ OFF |
+| 🚫 **Block JavaScript** | ❎ OFF |
 | 💾 **Save-Data** | ✅ ON |
 | 🎛️ **Builder Size** | 8 parts |
 
