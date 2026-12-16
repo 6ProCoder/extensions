@@ -45,8 +45,8 @@ const ALL_LITE_BLOCK_RIDS = [
 // when the initiator is youtube.com / youtube-nocookie.com
 const YOUTUBE_MEDIA_DOMAINS = [];
 
-const BASE_EXCLUDED_DOMAINS = [];
-const MEDIA_ALLOWED_DOMAINS = [];
+const BASE_EXCLUDED_DOMAINS = ["googleapis.com"];
+const MEDIA_ALLOWED_DOMAINS = ["googlevideo.com", "ytimg.com"];
 
 // -----------------------------------------------------------------
 // Client hints
@@ -382,26 +382,6 @@ async function applyState() {
           ]
         }
       });
-
-      // Redirect youtube.com → m.youtube.com
-      const userExcludedYT = state.excludedDomains.some((d) => {
-        const h = normalizeHostname(d);
-        return h === "youtube.com" || h === "www.youtube.com";
-      });
-      if (!userExcludedYT) {
-        addRules.push({
-          id: RID_REDIRECT,
-          priority: 3,
-          action: {
-            type: "redirect",
-            redirect: { regexSubstitution: "https://m.youtube.com\\1" }
-          },
-          condition: {
-            regexFilter: "^https?://(?:www\\.)?youtube\\.com(/.*)?$",
-            resourceTypes: ["main_frame"]
-          }
-        });
-      }
 
       // Media blocking
       const mediaTypes = [];
