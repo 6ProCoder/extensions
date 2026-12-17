@@ -602,4 +602,53 @@ document.addEventListener("DOMContentLoaded", () => {
       updateUI(0, "work", true);
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // RESET PERIOD (μετακινήθηκε από το status.js)
+  // ─────────────────────────────────────────────────────────────
+  function showPopupStatus(text, color) {
+    const el = document.getElementById("statusMsg");
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = color || "#333";
+    clearTimeout(showPopupStatus._t);
+    showPopupStatus._t = setTimeout(() => {
+      el.textContent = "";
+    }, 3000);
+  }
+
+  const resetPeriodBtn = document.getElementById("resetBtn");
+  if (resetPeriodBtn) {
+    resetPeriodBtn.addEventListener("click", () => {
+      if (!confirm("Reset the stats for the current period?")) {
+        return;
+      }
+
+      chrome.storage.local.get(["statsLog"], (res) => {
+        const log = res.statsLog || { days: {}, launchStats: {} };
+        log.days = {};
+
+        if (!log.launchStats) {
+          log.launchStats = {
+            todayLaunches: 0,
+            todayDate: "",
+            periodLaunches: 0,
+            lastLaunchDate: "",
+            lastLaunchTime: 0
+          };
+        }
+        log.launchStats.periodLaunches = 0;
+
+        chrome.storage.local.set(
+          {
+            statsLog: log,
+            statsPeriodStart: Date.now()
+          },
+          () => {
+            showPopupStatus("✅ Period stats cleared.", "#27ae60");
+          }
+        );
+      });
+    });
+  }
 });

@@ -296,6 +296,31 @@
       min-height: 1em;
       font-weight: bold;
     }
+
+    .reset-btn {
+      background: #e74c3c;
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: bold;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 12px;
+      text-align: center;
+      display: block;
+      box-sizing: border-box;
+    }
+    .reset-btn:hover { background: #c0392b; }
+
+    #statusMsg {
+      margin-top: 8px;
+      font-size: 0.8rem;
+      text-align: center;
+      min-height: 1em;
+      font-weight: bold;
+    }
   </style>
 </head>
 <body>
@@ -408,6 +433,10 @@
 
     <!-- Manual Lock -->
     <button id="manualLockBtn">🔒 Lock UI</button>
+
+    <!-- Reset Period (full width, κάτω από το Lock) -->
+    <button class="reset-btn" id="resetBtn">🔄 Reset period</button>
+    <div id="statusMsg"></div>
 
   </div>
 
