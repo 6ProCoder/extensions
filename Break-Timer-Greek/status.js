@@ -214,38 +214,6 @@ function updateStatsLog() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// RESET PERIOD
-// ─────────────────────────────────────────────────────────────
-document.getElementById("resetBtn").addEventListener("click", () => {
-  if (confirm("Να γίνει επαναφορά των στατιστικών για την τρέχουσα περίοδο;")) {
-    chrome.storage.local.get(["statsLog"], (res) => {
-      const log = res.statsLog || { days: {}, launchStats: {} };
-      log.days = {};
-      if (!log.launchStats) {
-        log.launchStats = {
-          todayLaunches: 0,
-          todayDate: "",
-          periodLaunches: 0,
-          lastLaunchDate: "",
-          lastLaunchTime: 0
-        };
-      }
-      log.launchStats.periodLaunches = 0;
-      chrome.storage.local.set(
-        {
-          statsLog: log,
-          statsPeriodStart: Date.now()
-        },
-        () => {
-          updateLaunchStats();
-          updateConsistency();
-          updateStatsLog();
-        }
-      );
-    });
-  }
-});
 
 // ─────────────────────────────────────────────────────────────
 // INIT + INTERVALS

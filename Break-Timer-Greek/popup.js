@@ -581,7 +581,51 @@ document.addEventListener("DOMContentLoaded", () => {
       chrome.runtime.sendMessage({ action: "startTimer" });
     });
   });
+// ─────────────────────────────────────────────────────────────
+// RESET PERIOD (moved from status.js)
+// ─────────────────────────────────────────────────────────────
+function showPopupStatus(text, color) {
+  const el = document.getElementById("statusMsg");
+  if (!el) return;
+  el.textContent = text;
+  el.style.color = color || "#333";
+  clearTimeout(showPopupStatus._t);
+  showPopupStatus._t = setTimeout(() => {
+    el.textContent = "";
+  }, 3000);
+}
 
+document.getElementById("resetBtn").addEventListener("click", () => {
+  if (!confirm("Να γίνει επαναφορά των στατιστικών για την τρέχουσα περίοδο;")) {
+    return;
+  }
+
+  chrome.storage.local.get(["statsLog"], (res) => {
+    const log = res.statsLog || { days: {}, launchStats: {} };
+    log.days = {};
+
+    if (!log.launchStats) {
+      log.launchStats = {
+        todayLaunches: 0,
+        todayDate: "",
+        periodLaunches: 0,
+        lastLaunchDate: "",
+        lastLaunchTime: 0
+      };
+    }
+    log.launchStats.periodLaunches = 0;
+
+    chrome.storage.local.set(
+      {
+        statsLog: log,
+        statsPeriodStart: Date.now()
+      },
+      () => {
+        showPopupStatus("✅ Τα στατιστικά της περιόδου διαγράφηκαν.", "#27ae60");
+      }
+    );
+  });
+});
   stopBtn.addEventListener("click", () => {
     chrome.storage.local.set({
       isStopped: true,

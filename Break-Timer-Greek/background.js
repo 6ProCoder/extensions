@@ -564,31 +564,16 @@ chrome.runtime.onMessage.addListener((message) => {
     ensureStatusTabForce();
   } else if (message.action === "stopTimer") {
     stopTimer();
-  } else if (message.action === "skipBreak") {
-    chrome.storage.local.get(["workTime"], (res) => {
-      const w = res.workTime || 20;
-      const now = Date.now();
-      removePreviewFromAllTabs();
-      removeBlackoutAndWarningFromAllTabs();
-      chrome.storage.local.set(
-        {
-          currentState: "work",
-          timeLeft: w * 60,
-          breakEndsAt: 0,
-          workEndsAt: now + w * 60 * 1000,
-          lastActiveDate: todayKey()
-        },
-        () => sendMessageToPopup(w * 60, "work", false)
-      );
-    });
   } else if (message.action === "addWorkTimeFromBreak") {
     chrome.storage.local.get(
       ["currentState", "workBoostMinutes", "workBoostLimit", "workBoostUsed"],
       (res) => {
+        // Guard: ignore if we are no longer in break
         if (res.currentState !== "break") return;
         const boostMin = Math.max(1, res.workBoostMinutes ?? 5);
         const boostLimit = Math.max(0, res.workBoostLimit ?? 2);
         const boostUsed = res.workBoostUsed || 0;
+        // Guard: ignore if boost limit reached (race condition from multi-tab clicks)
         if (boostLimit <= 0 || boostUsed >= boostLimit) return;
 
         const now = Date.now();
@@ -610,6 +595,25 @@ chrome.runtime.onMessage.addListener((message) => {
         );
       }
     );
+  } else if (message.action === "skipBreak") {
+    chrome.storage.local.get(["currentState", "workTime"], (res) => {
+      // Guard: ignore if we are no longer in break (race condition from multi-tab clicks)
+      if (res.currentState !== "break") return;
+      const w = res.workTime || 20;
+      const now = Date.now();
+      removePreviewFromAllTabs();
+      removeBlackoutAndWarningFromAllTabs();
+      chrome.storage.local.set(
+        {
+          currentState: "work",
+          timeLeft: w * 60,
+          breakEndsAt: 0,
+          workEndsAt: now + w * 60 * 1000,
+          lastActiveDate: todayKey()
+        },
+        () => sendMessageToPopup(w * 60, "work", false)
+      );
+    });
   } else if (message.action === "previewBlackout") {
     removePreviewFromAllTabs();
     chrome.storage.local.get(["timeLeft", "breakTime", "totalSeconds", "userCustomMessage"], (res) => {
@@ -661,14 +665,56 @@ chrome.runtime.onMessage.addListener((message) => {
             overlay.appendChild(text);
             document.body.appendChild(overlay);
 
-            document.getElementById("chrome-break-preview-close-btn").addEventListener("click", () => {
-              const o = document.getElementById("chrome-break-preview-overlay");
-              if (o) o.remove();
-            });
+                const previewCloseBtn = document.getElementById("chrome-break-preview-close-btn");
+
+			function hidePreviewBtn() {
+			  if (!previewCloseBtn) return;
+			  previewCloseBtn.disabled = true;
+			  previewCloseBtn.style.display = "none";
+			}
+
+			function closePreviewLocally() {
+			  hidePreviewBtn();
+			  const o = document.getElementById("chrome-break-preview-overlay");
+			  if (o) o.remove();
+			}
+
+			if (previewCloseBtn) {
+			  previewCloseBtn.addEventListener("click", (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				if (previewCloseBtn.disabled) return;
+				hidePreviewBtn();
+				chrome.runtime.sendMessage({ action: "closePreview" });
+				setTimeout(closePreviewLocally, 0);
+			  }, true);
+			}
+
+			const onPreviewStorageChanged = (changes, area) => {
+			  if (area !== "local") return;
+			  if (!document.getElementById("chrome-break-preview-overlay")) {
+				chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
+				return;
+			  }
+			  if (changes.previewClosedAt && changes.previewClosedAt.newValue) {
+				closePreviewLocally();
+			  }
+			};
+			chrome.storage.onChanged.addListener(onPreviewStorageChanged);
+
+			const origPreviewRemove = overlay.remove.bind(overlay);
+			overlay.remove = function () {
+			  try {
+				chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
+			  } catch (e) {}
+			  origPreviewRemove();
+			};
           }, [timeStr, totalPretty, previewMsg]);
         }
       });
     });
+  } else if (message.action === "closePreview") {
+    chrome.storage.local.set({ previewClosedAt: Date.now() });
   } else if (message.action === "openStatusTab") {
     ensureStatusTabForce();
   }
@@ -991,13 +1037,78 @@ function applyBlackoutToTab(tabId, initialSeconds, totalPretty, customMsg, boost
     overlay.appendChild(text);
     document.body.appendChild(overlay);
 
-    document.getElementById("chrome-break-work-btn").addEventListener("click", () => {
-      chrome.runtime.sendMessage({ action: "addWorkTimeFromBreak" });
-    });
+    const workBtn = document.getElementById("chrome-break-work-btn");
+    const skipBtn = document.getElementById("chrome-break-skip-btn");
 
-    document.getElementById("chrome-break-skip-btn").addEventListener("click", () => {
+    function hideBothButtons() {
+      [workBtn, skipBtn].forEach((b) => {
+        if (!b) return;
+        b.disabled = true;
+        b.style.display = "none";
+      });
+    }
+
+    function onWorkClick(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!workBtn || workBtn.disabled) return;
+      hideBothButtons();                       // immediate local hide/disable
+      chrome.runtime.sendMessage({ action: "addWorkTimeFromBreak" });
+    }
+
+    function onSkipClick(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!skipBtn || skipBtn.disabled) return;
+      hideBothButtons();                       // immediate local hide/disable
       chrome.runtime.sendMessage({ action: "skipBreak" });
-    });
+    }
+
+    if (workBtn) {
+      workBtn.addEventListener("click", onWorkClick, true);
+      workBtn.disabled = !showBoostBtn;
+    }
+    if (skipBtn) {
+      skipBtn.addEventListener("click", onSkipClick, true);
+    }
+
+    // ── Cross-tab real-time sync via chrome.storage.onChanged ──
+    const onStorageChanged = (changes, area) => {
+      if (area !== "local") return;
+      if (!document.getElementById("chrome-break-overlay")) {
+        chrome.storage.onChanged.removeListener(onStorageChanged);
+        return;
+      }
+
+      let shouldHide = false;
+
+      if (changes.currentState && changes.currentState.newValue !== "break") {
+        shouldHide = true;
+      }
+
+      if (changes.workBoostUsed || changes.workBoostLimit) {
+        chrome.storage.local.get(["workBoostUsed", "workBoostLimit"], (res) => {
+          const used = res.workBoostUsed || 0;
+          const limit = Math.max(0, res.workBoostLimit ?? 2);
+          if (limit <= 0 || used >= limit) {
+            hideBothButtons();
+          }
+        });
+      }
+
+      if (shouldHide) hideBothButtons();
+    };
+
+    chrome.storage.onChanged.addListener(onStorageChanged);
+
+    // Clean up the listener when the overlay is removed
+    const origRemove = overlay.remove.bind(overlay);
+    overlay.remove = function () {
+      try {
+        chrome.storage.onChanged.removeListener(onStorageChanged);
+      } catch (e) {}
+      origRemove();
+    };
   }, [formattedTime, totalPretty, customMsg, boostMin, canAddWork]);
 }
 

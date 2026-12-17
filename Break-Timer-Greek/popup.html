@@ -296,6 +296,22 @@
       min-height: 1em;
       font-weight: bold;
     }
+	.reset-btn {
+  background: #e74c3c;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: bold;
+  cursor: pointer;
+  width: 100%;
+  margin-top: 12px;
+  text-align: center;
+  display: block;
+  box-sizing: border-box;
+}
+.reset-btn:hover { background: #c0392b; }
   </style>
 </head>
 <body>
@@ -336,12 +352,12 @@
     </div>
 
     <div class="input-group">
-      <label for="workBoostMinInput">Work Boost (λ):</label>
+      <label for="workBoostMinInput">Παράταση Εργασίας (λ):</label>
       <input type="number" id="workBoostMinInput" value="5" min="1">
     </div>
 
     <div class="input-group">
-      <label for="workBoostLimitInput">Max Work Boosts:</label>
+      <label for="workBoostLimitInput">Όριο Παρατάσεων:</label>
       <input type="number" id="workBoostLimitInput" value="2" min="0">
     </div>
 
@@ -408,6 +424,9 @@
 
     <!-- Κουμπί Χειροκίνητου Κλειδώματος -->
     <button id="manualLockBtn">🔒 Κλείδωμα UI</button>
+
+    <!-- Καθαρισμός περιόδου (κάτω από το κλείδωμα, πλήρους πλάτους) -->
+    <button class="reset-btn" id="resetBtn">🔄 Καθαρισμός περιόδου</button>
 
   </div>
 
