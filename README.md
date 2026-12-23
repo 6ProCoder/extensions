@@ -41,7 +41,7 @@ Or copy the raw content of the JSON file into a new local file (`youtube-pure-li
 | 📺 **Preferred Quality** | 240p (`small`) |
 | 🖥️ **Fullscreen Quality** | 480p (`large`) |
 | 🎞️ **Max FPS / Codecs** | 30 FPS — AV1 & VP9 blocked |
-| ⏩ **Playback Speed** | 1.3× (Loudness Normalization OFF) |
+| ⏩ **Playback Speed** | 1.2× (Loudness Normalization OFF) |
 | 🎨 **Visual & Performance** | Flat UI, Preload `none`, Ambient OFF |
 | 🛡️ **Network Blocker** | Telemetry, Comments API & Web Fonts blocked (Storyboards ON) |
 | 🧹 **Clean UI** | Watch page clutter hidden (Home, Shorts & Sidebar kept visible) |
