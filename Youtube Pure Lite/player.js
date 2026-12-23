@@ -177,6 +177,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// ---- Window Zoom from iframe: hide .topbar ----
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (!d || d.__pure_lite_cmd__ !== true) return;
+  if (d.type !== "PURE_LITE_WINDOW_ZOOM") return;
+  const active = d.active === true;
+  document.body.classList.toggle("zoom-active", active);
+});
+
 (async function init() {
   let initial = "";
   try {

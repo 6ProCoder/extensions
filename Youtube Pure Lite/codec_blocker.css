@@ -1,9 +1,13 @@
-/* codec_blocker.css — styles for the in-frame PiP button */
+/* codec_blocker.css — styles for the in-frame floating player buttons */
 
-#__pure_lite_pip_btn__ {
+/* ================================================================
+ * Shared button base (PiP, Subs, Zoom)
+ * ================================================================ */
+#__pure_lite_pip_btn__,
+#__pure_lite_subs_btn__,
+#__pure_lite_zoom_btn__ {
   position: absolute;
   top: 12px;
-  right: 12px;
   z-index: 2147483646;
   width: 40px;
   height: 40px;
@@ -19,31 +23,194 @@
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  transition: background 0.15s, transform 0.15s, opacity 0.2s;
+  transition: background 0.15s, transform 0.15s, opacity 0.3s ease, border-color 0.15s;
   opacity: 0.55;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
-#__pure_lite_pip_btn__:hover {
+#__pure_lite_pip_btn__:hover,
+#__pure_lite_subs_btn__:hover,
+#__pure_lite_zoom_btn__:hover {
   background: rgba(79, 140, 255, 0.95);
   border-color: #4f8cff;
   opacity: 1;
   transform: translateY(-1px);
 }
 
-#__pure_lite_pip_btn__:active {
+#__pure_lite_pip_btn__:active,
+#__pure_lite_subs_btn__:active,
+#__pure_lite_zoom_btn__:active {
   transform: scale(0.94);
 }
 
-#__pure_lite_pip_btn__.active {
+#__pure_lite_pip_btn__.active,
+#__pure_lite_subs_btn__.active,
+#__pure_lite_zoom_btn__.active {
   background: #4f8cff;
   border-color: #4f8cff;
   opacity: 1;
 }
 
-#__pure_lite_pip_btn__ svg {
+#__pure_lite_pip_btn__ svg,
+#__pure_lite_subs_btn__ svg,
+#__pure_lite_zoom_btn__ svg {
   width: 18px;
   height: 18px;
   display: block;
   pointer-events: none;
+}
+
+/* ================================================================
+ * Individual positions — user's custom order:
+ *   Right edge:  [PiP] [Subs] [Zoom]  ← from left to right
+ *   Rightmost = Zoom (12px), Subs (58px), PiP (104px)
+ * ================================================================ */
+#__pure_lite_zoom_btn__ {
+  right: 12px;
+}
+
+#__pure_lite_subs_btn__ {
+  right: 58px;
+}
+
+#__pure_lite_pip_btn__ {
+  right: 104px;
+}
+
+/* ================================================================
+ * Success / error state for the Subtitles button
+ * ================================================================ */
+#__pure_lite_subs_btn__.success {
+  background: #22c55e !important;
+  border-color: #22c55e !important;
+  opacity: 1 !important;
+}
+
+#__pure_lite_subs_btn__.error {
+  background: #ef4444 !important;
+  border-color: #ef4444 !important;
+  opacity: 1 !important;
+}
+
+/* ================================================================
+ * Hidden state (cleanUI master switch + hideFloatingButtons)
+ * 100% invisible + non-interactive
+ * ================================================================ */
+#__pure_lite_pip_btn__.__pure_lite_btn_hidden__,
+#__pure_lite_subs_btn__.__pure_lite_btn_hidden__,
+#__pure_lite_zoom_btn__.__pure_lite_btn_hidden__ {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ================================================================
+ * Auto-hide state (Zoom mode idle for 5s)
+ * ================================================================ */
+#__pure_lite_zoom_btn__.__pure_lite_btn_autohide__ {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.3s ease !important;
+}
+
+/* ================================================================
+ * Window Zoom class — expands the player to fill the viewport
+ * ================================================================ */
+html.__pure_lite_window_zoom__ {
+  overflow: hidden !important;
+  /* 🆕 Keep the default cursor visible on m.youtube.com */
+  cursor: default !important;
+}
+
+html.__pure_lite_window_zoom__ body,
+html.__pure_lite_window_zoom__ * {
+  /* 🆕 Override YouTube's "hide cursor on idle" behavior in zoom mode */
+  cursor: default !important;
+}
+
+/* But keep pointer cursor on buttons for clarity */
+html.__pure_lite_window_zoom__ #__pure_lite_pip_btn__,
+html.__pure_lite_window_zoom__ #__pure_lite_subs_btn__,
+html.__pure_lite_window_zoom__ #__pure_lite_zoom_btn__ {
+  cursor: pointer !important;
+}
+
+html.__pure_lite_window_zoom__ body {
+  overflow: hidden !important;
+}
+
+html.__pure_lite_window_zoom__ #movie_player,
+html.__pure_lite_window_zoom__ .html5-video-player,
+html.__pure_lite_window_zoom__ .html5-video-container,
+html.__pure_lite_window_zoom__ video.html5-main-video {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  z-index: 2147483647 !important;
+  background: #000 !important;
+  object-fit: contain !important;
+  transform: none !important;
+}
+
+html.__pure_lite_window_zoom__ video.html5-main-video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+}
+
+/* Ensure floating buttons stay on top in window-zoom mode */
+html.__pure_lite_window_zoom__ #__pure_lite_pip_btn__,
+html.__pure_lite_window_zoom__ #__pure_lite_subs_btn__,
+html.__pure_lite_window_zoom__ #__pure_lite_zoom_btn__ {
+  z-index: 2147483647 !important;
+}
+
+/* When zoom is active, hide the other two buttons immediately */
+html.__pure_lite_window_zoom__ #__pure_lite_pip_btn__,
+html.__pure_lite_window_zoom__ #__pure_lite_subs_btn__ {
+  display: none !important;
+}
+
+/* 🆕 Mobile YouTube hides cursor after 3s of idle via `cursor: none` on
+ * `.html5-video-player` / `video` / `body`. Override with higher specificity
+ * to keep cursor always visible in zoom mode. */
+html.__pure_lite_window_zoom__ .html5-video-player,
+html.__pure_lite_window_zoom__ .html5-video-player *,
+html.__pure_lite_window_zoom__ video.html5-main-video,
+html.__pure_lite_window_zoom__ #movie_player,
+html.__pure_lite_window_zoom__ #movie_player *,
+html.__pure_lite_window_zoom__ [class*="player"],
+html.__pure_lite_window_zoom__ [class*="Player"] {
+  cursor: default !important;
+}
+/* ================================================================
+ * Hide Mobile Header, Desktop Masthead & Custom player.html Topbar
+ * whenever Window Zoom (Alt+Z) is active
+ * ================================================================ */
+html.__pure_lite_window_zoom__ header.mobile-topbar-header,
+html.__pure_lite_window_zoom__ ytm-mobile-topbar-renderer,
+html.__pure_lite_window_zoom__ #masthead-container,
+html.__pure_lite_window_zoom__ ytd-masthead,
+html.__pure_lite_window_zoom__ .topbar {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Ensure mobile player wrapper also fills 100% viewport on https://youtube.com */
+html.__pure_lite_window_zoom__ #player-container-id,
+html.__pure_lite_window_zoom__ .player-container {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 2147483647 !important;
+  background: #000 !important;
 }

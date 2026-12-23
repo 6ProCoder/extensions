@@ -10,6 +10,7 @@
     preferredQuality: "small",
     fullscreenQuality: "hd720",
     pipQuality: "small",
+    restoreQualityOnFsExit: true,
     hideAnnotations: true,
     hideAmbient: true,
     preloadNone: true,
@@ -22,7 +23,25 @@
     playbackSpeed: 1.0,
     voiceBoost: false,
     stableVolume: false,
-    gamingPipMode: true
+    gamingPipMode: true,
+    cleanUI: true,
+    hideFloatingButtons: false,
+    // Clean UI toggles (mirror popup.js CLEAN_UI_DEFAULTS)
+    hideSidebar: false, hideRecommended: false, hideHomeFeed: false,
+    hideShorts: false, hideTopHeader: false,
+    hideLiveChat: true, hidePlaylist: true, hideFundraiser: true,
+    hideEndScreenFeed: true, hideEndScreenCards: true, hideComments: true,
+    hideProfilePhotos: true, hideMixes: true, hideMerch: true,
+    hideVideoInfo: true, hideButtonsBar: true, hideChannel: true,
+    hideDescription: true, hideNotifications: true, hideInaptSearch: true,
+    hideExplore: true, hideMoreFromYT: true, hideSubscriptions: true,
+    disableAutoplay: true, disableAnnotations: true,
+    // Network blocker toggles
+    blockPlayerImages: true,
+    blockStoryboards: true,
+    blockTelemetry: true,
+    blockCommentsApi: true,
+    blockWebFonts: true
   };
 
   function post(settings) {
@@ -36,7 +55,6 @@
         if (res[k] !== undefined) merged[k] = res[k];
       }
       if (res.block60fps === true && res.maxFps === undefined) merged.maxFps = "30";
-      // 🔑 Explicit guarantee: never let pipQuality be undefined
       if (!merged.pipQuality) merged.pipQuality = DEFAULTS.pipQuality;
       post(merged);
     });

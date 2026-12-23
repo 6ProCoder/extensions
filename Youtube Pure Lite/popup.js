@@ -9,7 +9,8 @@ const CLEAN_UI_TOGGLES = [
   "hideDescription", "hideMerch", "hideFundraiser", "hideProfilePhotos",
   "hideHomeFeed", "hideShorts", "hideMixes", "hideInaptSearch",
   "hideTopHeader", "hideNotifications", "hideExplore",
-  "hideSubscriptions", "hideMoreFromYT"
+  "hideSubscriptions", "hideMoreFromYT",
+  "hideFloatingButtons"
 ];
 
 const CLEAN_UI_DEFAULTS = {
@@ -21,7 +22,8 @@ const CLEAN_UI_DEFAULTS = {
   hideVideoInfo: true, hideButtonsBar: true, hideChannel: true,
   hideDescription: true, hideNotifications: true, hideInaptSearch: true,
   hideExplore: true, hideMoreFromYT: true, hideSubscriptions: true,
-  disableAutoplay: true, disableAnnotations: true
+  disableAutoplay: true, disableAnnotations: true,
+  hideFloatingButtons: false
 };
 
 const NETWORK_BLOCKER_TOGGLES = [
@@ -38,6 +40,7 @@ const DEFAULTS = {
   preferredQuality: "small",
   fullscreenQuality: "hd720",
   pipQuality: "small",
+  restoreQualityOnFsExit: true,
   hideAmbient: true,
   preloadNone: true,
   pauseBackground: true,
@@ -68,6 +71,7 @@ const SIMPLE_TOGGLES = [
   "autoplay", "saveHistory",
   "captions", "voiceBoost", "stableVolume",
   "gamingPipMode",
+  "restoreQualityOnFsExit",
   ...NETWORK_BLOCKER_TOGGLES
 ];
 

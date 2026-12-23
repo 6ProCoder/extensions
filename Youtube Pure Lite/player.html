@@ -59,6 +59,8 @@
     .error a { color: var(--accent); }
     .hint-pip { position: fixed; bottom: 12px; left: 12px; background: rgba(20, 20, 24, 0.8); border: 1px solid var(--border); color: var(--muted); padding: 6px 10px; border-radius: 8px; font-size: 11px; z-index: 10; pointer-events: none; backdrop-filter: blur(6px); transition: opacity 0.3s; }
     .hint-pip.fade { opacity: 0; }
+	body.zoom-active .topbar { display: none !important; }
+    body.zoom-active .stage { height: 100vh; }
   </style>
 </head>
 <body>

@@ -136,7 +136,12 @@
 
     hideTopHeader: [
       "#masthead-container", "ytd-masthead",
-      "ytm-mobile-topbar-renderer"
+      "ytm-mobile-topbar-renderer",
+      "header.mobile-topbar-header",
+      ".mobile-topbar-header",
+      "ytm-mobile-topbar",
+      ".mobile-topbar-header-content",
+      "ytm-home-logo"
     ],
     hideNotifications: [
       "ytd-notification-topbar-button-renderer",

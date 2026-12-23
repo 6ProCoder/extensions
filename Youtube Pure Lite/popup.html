@@ -150,6 +150,11 @@
         <label class="switch"><input type="checkbox" id="cleanUI"><span class="slider"></span></label>
       </div>
 
+      <div class="mini-row">
+        <div><div class="lbl">Hide Floating Player Buttons</div><div class="hint-mini">PiP · Subs · Zoom buttons on the player</div></div>
+        <label class="switch"><input type="checkbox" id="hideFloatingButtons"><span class="slider"></span></label>
+      </div>
+
       <details class="sub-section">
         <summary>Video Page</summary>
         <div class="sub-inner">
@@ -289,7 +294,14 @@
         <option value="hd1080">1080p (hd1080)</option>
         <option value="auto">Auto</option>
       </select>
-      <div class="mini-row" style="margin-top:10px"><div><div class="lbl">⚡ Flat UI / Zero Animations</div></div><label class="switch"><input type="checkbox" id="flatUI"><span class="slider"></span></label></div>
+      <div class="mini-row" style="margin-top:10px">
+        <div>
+          <div class="lbl">Restore quality after fullscreen</div>
+          <div class="hint-mini">Switch back to previous quality on exit</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="restoreQualityOnFsExit"><span class="slider"></span></label>
+      </div>
+      <div class="mini-row"><div><div class="lbl">⚡ Flat UI / Zero Animations</div></div><label class="switch"><input type="checkbox" id="flatUI"><span class="slider"></span></label></div>
       <div class="mini-row"><div><div class="lbl">Disable Ambient Mode / Glow</div></div><label class="switch"><input type="checkbox" id="hideAmbient"><span class="slider"></span></label></div>
       <div class="mini-row"><div><div class="lbl">Preload = none</div></div><label class="switch"><input type="checkbox" id="preloadNone"><span class="slider"></span></label></div>
       <div class="mini-row"><div><div class="lbl">Pause When Tab Hidden</div></div><label class="switch"><input type="checkbox" id="pauseBackground"><span class="slider"></span></label></div>
