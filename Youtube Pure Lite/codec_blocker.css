@@ -119,14 +119,12 @@
  * ================================================================ */
 html.__pure_lite_window_zoom__ {
   overflow: hidden !important;
-  /* 🆕 Keep the default cursor visible on m.youtube.com */
-  cursor: default !important;
+  cursor: none !important;
 }
 
 html.__pure_lite_window_zoom__ body,
 html.__pure_lite_window_zoom__ * {
-  /* 🆕 Override YouTube's "hide cursor on idle" behavior in zoom mode */
-  cursor: default !important;
+  cursor: none !important;
 }
 
 /* But keep pointer cursor on buttons for clarity */
@@ -134,6 +132,27 @@ html.__pure_lite_window_zoom__ #__pure_lite_pip_btn__,
 html.__pure_lite_window_zoom__ #__pure_lite_subs_btn__,
 html.__pure_lite_window_zoom__ #__pure_lite_zoom_btn__ {
   cursor: pointer !important;
+}
+
+/* Cursor visible (added by JS on mousemove, removed after 3s) */
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ body,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ * {
+  cursor: default !important;
+}
+
+/* Native fullscreen (F) — hide cursor globally when idle */
+html.__pure_lite_cursor_hidden__,
+html.__pure_lite_cursor_hidden__ body,
+html.__pure_lite_cursor_hidden__ * {
+  cursor: none !important;
+}
+
+/* Fullscreen with cursor visible (mousemove re-shows it) */
+html.__pure_lite_cursor_visible__,
+html.__pure_lite_cursor_visible__ body,
+html.__pure_lite_cursor_visible__ * {
+  cursor: default !important;
 }
 
 html.__pure_lite_window_zoom__ body {
@@ -176,16 +195,14 @@ html.__pure_lite_window_zoom__ #__pure_lite_subs_btn__ {
   display: none !important;
 }
 
-/* 🆕 Mobile YouTube hides cursor after 3s of idle via `cursor: none` on
- * `.html5-video-player` / `video` / `body`. Override with higher specificity
- * to keep cursor always visible in zoom mode. */
-html.__pure_lite_window_zoom__ .html5-video-player,
-html.__pure_lite_window_zoom__ .html5-video-player *,
-html.__pure_lite_window_zoom__ video.html5-main-video,
-html.__pure_lite_window_zoom__ #movie_player,
-html.__pure_lite_window_zoom__ #movie_player *,
-html.__pure_lite_window_zoom__ [class*="player"],
-html.__pure_lite_window_zoom__ [class*="Player"] {
+/* Cursor visibility controlled by JS class __pure_lite_cursor_visible__ */
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ .html5-video-player,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ .html5-video-player *,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ video.html5-main-video,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ #movie_player,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ #movie_player *,
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ [class*="player"],
+html.__pure_lite_window_zoom__.__pure_lite_cursor_visible__ [class*="Player"] {
   cursor: default !important;
 }
 /* ================================================================
