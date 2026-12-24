@@ -934,10 +934,40 @@
     }, ZOOM_IDLE_MS);
   }
 
+  const CURSOR_VISIBLE_CLASS = "__pure_lite_cursor_visible__";
+  const CURSOR_HIDE_CLASS = "__pure_lite_cursor_hidden__";
+  let cursorHideTimer = null;
+
+  function isAnyFullscreen() {
+    return isFullscreen || isZoomActive();
+  }
+
+  function showZoomCursor() {
+    if (!isAnyFullscreen()) return;
+    document.documentElement.classList.add(CURSOR_VISIBLE_CLASS);
+    document.documentElement.classList.remove(CURSOR_HIDE_CLASS);
+    if (cursorHideTimer) clearTimeout(cursorHideTimer);
+    cursorHideTimer = setTimeout(() => {
+      if (isAnyFullscreen()) {
+        document.documentElement.classList.remove(CURSOR_VISIBLE_CLASS);
+        document.documentElement.classList.add(CURSOR_HIDE_CLASS);
+      }
+    }, 2000);
+  }
+
+  function hideZoomCursor() {
+    if (cursorHideTimer) { clearTimeout(cursorHideTimer); cursorHideTimer = null; }
+    document.documentElement.classList.remove(CURSOR_VISIBLE_CLASS);
+    document.documentElement.classList.remove(CURSOR_HIDE_CLASS);
+  }
+
   function onZoomActivity() {
-    if (!isZoomActive()) return;
-    showZoomButton();
-    scheduleZoomAutoHide();
+    if (!isAnyFullscreen()) return;
+    showZoomCursor();
+    if (isZoomActive()) {
+      showZoomButton();
+      scheduleZoomAutoHide();
+    }
   }
 
   function attachZoomActivityListeners() {
@@ -949,12 +979,18 @@
       document.addEventListener("touchstart", onZoomActivity, { passive: true });
       document.addEventListener("click", onZoomActivity, { passive: true });
       document.addEventListener("keydown", onZoomActivity, { passive: true });
+      document.addEventListener("mouseleave", hideZoomCursor, { passive: true });
     } catch (_) {}
   }
+
+  // Install cursor-hiding listeners for any fullscreen state (native F / mobile)
+  attachZoomActivityListeners();
 
   function enterWindowZoom() {
     try {
       document.documentElement.classList.add(ZOOM_CLASS);
+      attachZoomActivityListeners();
+      showZoomCursor();
       const zoomBtn = document.getElementById("__pure_lite_zoom_btn__");
       if (zoomBtn) {
         zoomBtn.classList.add("active");
@@ -974,6 +1010,7 @@
   function exitWindowZoom() {
     try {
       document.documentElement.classList.remove(ZOOM_CLASS);
+      hideZoomCursor();
       clearZoomIdleTimer();
       const zoomBtn = document.getElementById("__pure_lite_zoom_btn__");
       if (zoomBtn) {
@@ -1121,6 +1158,98 @@
     }
   }, true);
 
+  // Mobile YouTube (m.youtube.com): ArrowUp / ArrowDown → volume ±5%
+  (function installMobileVolumeKeys() {
+    const isMobileYT = () => {
+      try {
+        return /(^|\.)m\.youtube\.com$/i.test(location.hostname);
+      } catch (_) { return false; }
+    };
+
+    window.addEventListener("keydown", (e) => {
+      try {
+        if (!isMobileYT()) return;
+        if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+        const key = e.key;
+        if (key !== "ArrowUp" && key !== "ArrowDown") return;
+
+        // Skip if typing in a form field
+        const t = e.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" ||
+                  t.isContentEditable)) return;
+
+        const v = getActiveVideo();
+        if (!v) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const step = 0.05;
+        let cur = typeof v.volume === "number" ? v.volume : 1;
+        if (key === "ArrowUp") cur = Math.min(1, cur + step);
+        else cur = Math.max(0, cur - step);
+        try { v.volume = cur; } catch (_) {}
+        if (cur > 0 && v.muted) { try { v.muted = false; } catch (_) {} }
+
+        showVolumeOverlay(cur, key === "ArrowUp");
+      } catch (_) {}
+    }, true);
+
+    // Temporary volume overlay (like YouTube's seek feedback)
+    let volOverlayEl = null;
+    let volOverlayTimer = null;
+
+    function showVolumeOverlay(volume, isUp) {
+      try {
+        const player =
+          document.getElementById("movie_player") ||
+          document.querySelector(".html5-video-player") ||
+          document.body;
+        if (!player) return;
+
+        if (!volOverlayEl) {
+          volOverlayEl = document.createElement("div");
+          volOverlayEl.id = "__pure_lite_vol_overlay__";
+          volOverlayEl.style.cssText = [
+            "position:absolute",
+            "top:50%",
+            "left:50%",
+            "transform:translate(-50%,-50%)",
+            "background:rgba(20,20,24,0.82)",
+            "color:#fff",
+            "padding:14px 20px",
+            "border-radius:12px",
+            "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif",
+            "font-size:22px",
+            "font-weight:700",
+            "z-index:2147483647",
+            "pointer-events:none",
+            "opacity:0",
+            "transition:opacity 0.15s ease",
+            "display:flex",
+            "align-items:center",
+            "gap:10px",
+            "backdrop-filter:blur(6px)",
+            "-webkit-backdrop-filter:blur(6px)",
+            "box-shadow:0 6px 24px rgba(0,0,0,0.5)"
+          ].join(";");
+          player.appendChild(volOverlayEl);
+        }
+
+        const pct = Math.round(volume * 100);
+        const icon = isUp ? "🔊" : "🔉";
+        volOverlayEl.textContent = `${icon} ${pct}%`;
+        volOverlayEl.style.opacity = "1";
+
+        if (volOverlayTimer) clearTimeout(volOverlayTimer);
+        volOverlayTimer = setTimeout(() => {
+          if (volOverlayEl) volOverlayEl.style.opacity = "0";
+        }, 800);
+      } catch (_) {}
+    }
+  })();
+
   // Poll until all buttons exist
   let pipPolls = 0;
   const pipInterval = setInterval(() => {
@@ -1134,12 +1263,59 @@
   }, 250);
 
   // Re-apply visibility whenever the player DOM changes (SPA nav)
+  // Re-apply visibility whenever the player DOM changes (SPA nav)
   const visibilityObserver = new MutationObserver(() => {
     applyButtonVisibility();
   });
   try {
     visibilityObserver.observe(document.documentElement, { childList: true, subtree: true });
   } catch (_) {}
+
+  // Mobile YouTube fullscreen button (m.youtube.com) — hide buttons after click
+  document.addEventListener("click", (e) => {
+    try {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const fsBtn = t.closest("button.fullscreen-icon, button[aria-label*='πλήρη οθόνη' i], button[aria-label*='full screen' i], .ytm-fullscreen-button");
+      if (!fsBtn) return;
+
+      // Wait for CSS layout to settle, then hide buttons
+      const hideAfter = (ms) => {
+        setTimeout(() => {
+          const ids = [
+            "__pure_lite_pip_btn__",
+            "__pure_lite_subs_btn__",
+            "__pure_lite_zoom_btn__"
+          ];
+          for (const id of ids) {
+            const btn = document.getElementById(id);
+            if (btn) btn.classList.add(HIDDEN_CLASS);
+          }
+        }, ms);
+      };
+      hideAfter(50);
+      hideAfter(300);
+      hideAfter(800);
+    } catch (_) {}
+  }, true);
+
+  // When exiting mobile fullscreen (button re-clicked or orientation change),
+  // re-apply normal visibility after a short delay
+  document.addEventListener("click", (e) => {
+    try {
+      const t = e.target;
+      if (!t || !t.closest) return;
+      const fsBtn = t.closest("button.fullscreen-icon");
+      if (!fsBtn) return;
+      // Detect if we're exiting fullscreen (aria-label changed)
+      setTimeout(() => {
+        const lbl = (fsBtn.getAttribute("aria-label") || "").toLowerCase();
+        if (lbl.includes("έξοδος") || lbl.includes("exit")) {
+          applyButtonVisibility();
+        }
+      }, 100);
+    } catch (_) {}
+  }, true);
 
   // =================================================================
   // 13. GAMING PIP MODE
@@ -1202,6 +1378,13 @@
   function onFullscreenChangeLocal() {
     const fs = !!(document.fullscreenElement || document.webkitFullscreenElement);
     if (fs === isFullscreen) return;
+
+    if (fs) {
+      attachZoomActivityListeners();
+      showZoomCursor();
+    } else {
+      hideZoomCursor();
+    }
 
     if (fs) {
       if (settings.isEnabled && settings.restoreQualityOnFsExit) {
