@@ -182,6 +182,23 @@
           .ytp-chrome-top, .ytp-chrome-bottom { background: transparent !important; }
         `);
       }
+      // In fullscreen, do not let our styles force video size
+      rules.push(`
+        :fullscreen #movie_player,
+        :fullscreen .html5-video-player,
+        :fullscreen .html5-video-container,
+        :fullscreen video.html5-main-video,
+        html:fullscreen #movie_player,
+        html:fullscreen .html5-video-player,
+        html:fullscreen .html5-video-container,
+        html:fullscreen video.html5-main-video {
+          max-width: 100% !important;
+          width: 100% !important;
+          height: 100% !important;
+          max-height: 100% !important;
+          object-fit: contain !important;
+        }
+      `);
       if (settings.isEnabled && settings.gamingPipMode && isPiPActive) {
         rules.push(`
           body, body * { animation: none !important; transition: none !important; }
