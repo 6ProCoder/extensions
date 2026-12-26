@@ -1,0 +1,27 @@
+{
+  "extensions_action": "block",
+  "blocks": [
+    {
+      "id": 1797606136669,
+      "name": "Block",
+      "anchor": "top-left",
+      "offset_x": 0,
+      "offset_y": 0,
+      "width": 320,
+      "height": 580,
+      "enabled": false,
+      "only_on_extensions": true
+    },
+    {
+      "id": 1798301217401,
+      "name": "Block",
+      "anchor": "top-right",
+      "offset_x": 95,
+      "offset_y": 45,
+      "width": 45,
+      "height": 45,
+      "enabled": false,
+      "only_on_extensions": false
+    }
+  ]
+}

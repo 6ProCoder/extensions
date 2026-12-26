@@ -1,4 +1,4 @@
-// background.js — Break Timer Strict Loop v4.2 (Greek)
+// background.js — Break Timer Strict Loop v5.5 (Greek)
 // Status in separate popup — closes BEFORE reset so Opera GX doesn't get confused
 
 const ALARM_NAME = "breakTimerTick";
@@ -10,7 +10,7 @@ const ENSURE_STATUS_INTERVAL_MS = 5000;
 const MILESTONE_WARNING_SEC = 10;
 const MILESTONE_TARGETS = [15 * 60, 10 * 60, 5 * 60, 3 * 60];
 
-// FIX (J): buffered stats log writes — flush every N seconds instead of every tick
+// FIX (J): buffer stats log writes — flush every N seconds instead of every tick
 const STATS_LOG_FLUSH_INTERVAL_SEC = 10;
 let statsLogBuffer = {
   workSeconds: 0,
@@ -32,6 +32,9 @@ const DEFAULTS = {
   workBoostMinutes: 5,
   workBoostLimit: 2,
   workBoostUsed: 0,
+  dailyResetLimit: 3,
+  dailyResetCount: 0,
+  lastResetDate: "",
   enableSkipBtn: true,
   timeLeft: 60 * 60,
   totalSeconds: 0,
@@ -39,6 +42,7 @@ const DEFAULTS = {
   isStopped: false,
   isUnlocked: false,
   hasSiteAccess: true,
+  // Daily-state tracking to survive browser close / restart
   lastActiveDate: "",
   breakEndsAt: 0,
   workEndsAt: 0,
@@ -124,6 +128,7 @@ function isPeriodExpired(periodStart, periodType, periodDays, now) {
   return elapsedMs >= days * 24 * 60 * 60 * 1000;
 }
 
+// FIX (E): track site-access state and propagate to popup/status
 function setSiteAccessState(granted) {
   if (hasSiteAccess === granted) return;
   hasSiteAccess = granted;
@@ -299,16 +304,11 @@ function openStatusTab() {
     }
 
     chrome.windows.create(
-      {
-        url: statusUrl,
-        type: "popup",
-        width: 420,
-        height: 620,
-        focused: false,
-        top: 50,
-        left: 50
-      },
-      () => {
+      { url: statusUrl, type: "popup", width: 420, height: 620, focused: false },
+      (win) => {
+        if (win && win.id) {
+          chrome.windows.update(win.id, { state: "minimized" });
+        }
         statusWindowOpening = false;
       }
     );
@@ -447,7 +447,8 @@ function applyStartupLogic() {
     [
       "currentState", "timeLeft", "breakEndsAt", "workEndsAt", "lastActiveDate",
       "userInitialWorkTime", "userWorkTime", "userBreakTime", "workBoostUsed",
-      "dailyStatePersistence"
+      "dailyStatePersistence",
+      "dailyResetLimit", "dailyResetCount", "lastResetDate"
     ],
     (res) => {
       const now = Date.now();
@@ -456,6 +457,28 @@ function applyStartupLogic() {
       const wMin = res.userWorkTime || 20;
       const bMin = res.userBreakTime || 15;
       const persistenceEnabled = res.dailyStatePersistence !== false;
+
+      // ── Όριο ημερήσιας επαναφοράς κατά την εκκίνηση ──
+      const dailyResetLimit = res.dailyResetLimit != null ? Number(res.dailyResetLimit) : 3;
+      let dailyResetCount = Number(res.dailyResetCount) || 0;
+      let lastResetDate = res.lastResetDate || "";
+
+      // 1) Νέα ημέρα → μηδενισμός μετρητή
+      if (lastResetDate !== today) {
+        dailyResetCount = 0;
+        lastResetDate = today;
+      }
+
+      // 2) Έλεγχος αν επιτρέπεται επαναφορά
+      const canReset = dailyResetCount < dailyResetLimit;
+      if (canReset) {
+        dailyResetCount += 1;
+      }
+
+      chrome.storage.local.set({
+        dailyResetCount: dailyResetCount,
+        lastResetDate: lastResetDate
+      });
 
       // ── Αν η διατήρηση είναι ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΗ → καθαρό reset (παλιά συμπεριφορά) ──
       if (!persistenceEnabled) {
@@ -476,6 +499,11 @@ function applyStartupLogic() {
           scheduleWeeklyReset();
         });
         return;
+      }
+
+      // ── Αν δεν επιτρέπεται επαναφορά (έχει φτάσει το όριο) → συνέχεια αποθηκευμένης κατάστασης ──
+      if (!canReset) {
+        // Συνεχίζουμε στους κανόνες ίδιας ημέρας παρακάτω χωρίς επαναφορά.
       }
 
       // ── Διατήρηση ΕΝΕΡΓΗ ──
@@ -564,16 +592,32 @@ chrome.runtime.onMessage.addListener((message) => {
     ensureStatusTabForce();
   } else if (message.action === "stopTimer") {
     stopTimer();
+  } else if (message.action === "skipBreak") {
+    chrome.storage.local.get(["currentState", "workTime"], (res) => {
+      if (res.currentState !== "break") return;
+      const w = res.workTime || 20;
+      const now = Date.now();
+      removePreviewFromAllTabs();
+      removeBlackoutAndWarningFromAllTabs();
+      chrome.storage.local.set(
+        {
+          currentState: "work",
+          timeLeft: w * 60,
+          breakEndsAt: 0,
+          workEndsAt: now + w * 60 * 1000,
+          lastActiveDate: todayKey()
+        },
+        () => sendMessageToPopup(w * 60, "work", false)
+      );
+    });
   } else if (message.action === "addWorkTimeFromBreak") {
     chrome.storage.local.get(
       ["currentState", "workBoostMinutes", "workBoostLimit", "workBoostUsed"],
       (res) => {
-        // Guard: ignore if we are no longer in break
         if (res.currentState !== "break") return;
         const boostMin = Math.max(1, res.workBoostMinutes ?? 5);
         const boostLimit = Math.max(0, res.workBoostLimit ?? 2);
         const boostUsed = res.workBoostUsed || 0;
-        // Guard: ignore if boost limit reached (race condition from multi-tab clicks)
         if (boostLimit <= 0 || boostUsed >= boostLimit) return;
 
         const now = Date.now();
@@ -595,25 +639,6 @@ chrome.runtime.onMessage.addListener((message) => {
         );
       }
     );
-  } else if (message.action === "skipBreak") {
-    chrome.storage.local.get(["currentState", "workTime"], (res) => {
-      // Guard: ignore if we are no longer in break (race condition from multi-tab clicks)
-      if (res.currentState !== "break") return;
-      const w = res.workTime || 20;
-      const now = Date.now();
-      removePreviewFromAllTabs();
-      removeBlackoutAndWarningFromAllTabs();
-      chrome.storage.local.set(
-        {
-          currentState: "work",
-          timeLeft: w * 60,
-          breakEndsAt: 0,
-          workEndsAt: now + w * 60 * 1000,
-          lastActiveDate: todayKey()
-        },
-        () => sendMessageToPopup(w * 60, "work", false)
-      );
-    });
   } else if (message.action === "previewBlackout") {
     removePreviewFromAllTabs();
     chrome.storage.local.get(["timeLeft", "breakTime", "totalSeconds", "userCustomMessage"], (res) => {
@@ -665,50 +690,50 @@ chrome.runtime.onMessage.addListener((message) => {
             overlay.appendChild(text);
             document.body.appendChild(overlay);
 
-                const previewCloseBtn = document.getElementById("chrome-break-preview-close-btn");
+            const previewCloseBtn = document.getElementById("chrome-break-preview-close-btn");
 
-			function hidePreviewBtn() {
-			  if (!previewCloseBtn) return;
-			  previewCloseBtn.disabled = true;
-			  previewCloseBtn.style.display = "none";
-			}
+            function hidePreviewBtn() {
+              if (!previewCloseBtn) return;
+              previewCloseBtn.disabled = true;
+              previewCloseBtn.style.display = "none";
+            }
 
-			function closePreviewLocally() {
-			  hidePreviewBtn();
-			  const o = document.getElementById("chrome-break-preview-overlay");
-			  if (o) o.remove();
-			}
+            function closePreviewLocally() {
+              hidePreviewBtn();
+              const o = document.getElementById("chrome-break-preview-overlay");
+              if (o) o.remove();
+            }
 
-			if (previewCloseBtn) {
-			  previewCloseBtn.addEventListener("click", (e) => {
-				e.preventDefault();
-				e.stopPropagation();
-				if (previewCloseBtn.disabled) return;
-				hidePreviewBtn();
-				chrome.runtime.sendMessage({ action: "closePreview" });
-				setTimeout(closePreviewLocally, 0);
-			  }, true);
-			}
+            if (previewCloseBtn) {
+              previewCloseBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (previewCloseBtn.disabled) return;
+                hidePreviewBtn();
+                chrome.runtime.sendMessage({ action: "closePreview" });
+                setTimeout(closePreviewLocally, 0);
+              }, true);
+            }
 
-			const onPreviewStorageChanged = (changes, area) => {
-			  if (area !== "local") return;
-			  if (!document.getElementById("chrome-break-preview-overlay")) {
-				chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
-				return;
-			  }
-			  if (changes.previewClosedAt && changes.previewClosedAt.newValue) {
-				closePreviewLocally();
-			  }
-			};
-			chrome.storage.onChanged.addListener(onPreviewStorageChanged);
+            const onPreviewStorageChanged = (changes, area) => {
+              if (area !== "local") return;
+              if (!document.getElementById("chrome-break-preview-overlay")) {
+                chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
+                return;
+              }
+              if (changes.previewClosedAt && changes.previewClosedAt.newValue) {
+                closePreviewLocally();
+              }
+            };
+            chrome.storage.onChanged.addListener(onPreviewStorageChanged);
 
-			const origPreviewRemove = overlay.remove.bind(overlay);
-			overlay.remove = function () {
-			  try {
-				chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
-			  } catch (e) {}
-			  origPreviewRemove();
-			};
+            const origPreviewRemove = overlay.remove.bind(overlay);
+            overlay.remove = function () {
+              try {
+                chrome.storage.onChanged.removeListener(onPreviewStorageChanged);
+              } catch (e) {}
+              origPreviewRemove();
+            };
           }, [timeStr, totalPretty, previewMsg]);
         }
       });
@@ -1052,7 +1077,7 @@ function applyBlackoutToTab(tabId, initialSeconds, totalPretty, customMsg, boost
       e.preventDefault();
       e.stopPropagation();
       if (!workBtn || workBtn.disabled) return;
-      hideBothButtons();                       // immediate local hide/disable
+      hideBothButtons();
       chrome.runtime.sendMessage({ action: "addWorkTimeFromBreak" });
     }
 
@@ -1060,7 +1085,7 @@ function applyBlackoutToTab(tabId, initialSeconds, totalPretty, customMsg, boost
       e.preventDefault();
       e.stopPropagation();
       if (!skipBtn || skipBtn.disabled) return;
-      hideBothButtons();                       // immediate local hide/disable
+      hideBothButtons();
       chrome.runtime.sendMessage({ action: "skipBreak" });
     }
 
@@ -1101,7 +1126,6 @@ function applyBlackoutToTab(tabId, initialSeconds, totalPretty, customMsg, boost
 
     chrome.storage.onChanged.addListener(onStorageChanged);
 
-    // Clean up the listener when the overlay is removed
     const origRemove = overlay.remove.bind(overlay);
     overlay.remove = function () {
       try {
@@ -1148,6 +1172,7 @@ function removeBlackoutAndWarningFromAllTabs() {
   });
 }
 
+// FIX (F): dedicated preview cleanup — separate from blackout to avoid removing both
 function removePreviewFromAllTabs() {
   getHttpTabs((tabs) => {
     for (const tab of tabs) {
@@ -1160,7 +1185,7 @@ function removePreviewFromAllTabs() {
 }
 
 // ─────────────────────────────────────────────────────────────
-// BreakGuard: site-access guard
+// BreakGuard: site-access guard (FIX E)
 // ─────────────────────────────────────────────────────────────
 const SITE_ORIGINS = ["http://*/*", "https://*/*"];
 function refreshSiteAccess() {

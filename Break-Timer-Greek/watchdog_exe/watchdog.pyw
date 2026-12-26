@@ -1,5 +1,5 @@
 """
-watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματος με GUI (LITE) v5.0
+watchdog.py / .pyw — Watchdog Χρονοδιακόπτη Διαλείμματος με GUI (LITE) v5.5
 
 Συντομεύσεις πληκτρολογίου (προεπιλεγμένες, ρυθμιζόμενες μέσω GUI):
 - Ctrl+Alt+Shift+Q → εναλλαγή GUI (εμφάνιση/απόκρυψη)
@@ -62,6 +62,7 @@ HOTKEYS_FILE = os.path.join(SCRIPT_DIR, "hotkeys.json")
 PASSWORD_FILE = os.path.join(SCRIPT_DIR, "password.hash")
 SETTINGS_FILE = os.path.join(SCRIPT_DIR, "settings.json")
 STATS_FILE = os.path.join(SCRIPT_DIR, "watchdog_stats.json")
+BLOCKS_FILE = os.path.join(SCRIPT_DIR, "watchdog_blocks.json")
 
 # ────────────────────────────── ΔΙΑΚΟΠΤΗΣ LOG ──────────────────────────
 ENABLE_LOG_FILE = False
@@ -202,6 +203,10 @@ user32.AttachThreadInput.argtypes = [wt.DWORD, wt.DWORD, wt.BOOL]
 user32.GetWindowThreadProcessId.restype = wt.DWORD
 user32.BringWindowToTop.argtypes = [wt.HWND]
 user32.SetFocus.argtypes = [wt.HWND]
+user32.IsIconic.argtypes = [wt.HWND]
+user32.IsIconic.restype = wt.BOOL
+user32.GetWindowRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
+user32.GetWindowRect.restype = wt.BOOL
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 kernel32.OpenProcess.restype = wt.HANDLE
@@ -238,6 +243,10 @@ STATE = {
     "hotkey_thread_id": 0,
     "browsers": dict(DEFAULT_BROWSERS),
     "extensions_block_active": False,
+    "blocks": [],
+    "preview_mode": False,
+    "block_overlay_hwnd": 0,
+    "extensions_action": "close",   # "close" | "block" | "none"
 }
 
 STATE_LOCK = threading.Lock()
@@ -397,6 +406,230 @@ def save_settings_to_file(browsers: dict) -> None:
             json.dump({"browsers": browsers}, f, indent=2, ensure_ascii=False)
     except Exception as e:
         log(f"⚠️ Αδυναμία αποθήκευσης του settings.json: {e}")
+
+# ────────────────────────────── BLOCK ZONES ─────────────────────────────
+VALID_ANCHORS = ("top-left", "top-right", "bottom-left", "bottom-right")
+
+def _default_block() -> dict:
+    return {
+        "id": int(time.time() * 1000),
+        "name": "Block",
+        "anchor": "top-left",
+        "offset_x": 0,
+        "offset_y": 0,
+        "width": 320,
+        "height": 580,
+        "enabled": True,
+        "only_on_extensions": True
+    }
+
+def load_blocks_from_file() -> list:
+    if not os.path.exists(BLOCKS_FILE):
+        default_block = _default_block()
+        default_block["name"] = "Block"
+        with STATE_LOCK:
+            STATE["extensions_action"] = "close"
+        return [default_block]
+    try:
+        with open(BLOCKS_FILE, "rb") as f:
+            raw = f.read()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            raw = raw[3:]
+        data = json.loads(raw.decode("utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("blocks"), list):
+            blocks = data["blocks"]
+        elif isinstance(data, list):
+            blocks = data
+        else:
+            blocks = []
+
+        ea = "close"
+        if isinstance(data, dict):
+            ea_val = str(data.get("extensions_action", "close")).lower()
+            if ea_val in ("close", "block", "none"):
+                ea = ea_val
+        with STATE_LOCK:
+            STATE["extensions_action"] = ea
+
+        result = []
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            nb = _default_block()
+            nb["id"] = int(b.get("id", nb["id"]))
+            nb["name"] = str(b.get("name", nb["name"]))[:60]
+            anchor = str(b.get("anchor", nb["anchor"])).lower()
+            nb["anchor"] = anchor if anchor in VALID_ANCHORS else "top-left"
+            for k in ("offset_x", "offset_y", "width", "height"):
+                try:
+                    nb[k] = int(b.get(k, nb[k]))
+                except Exception:
+                    pass
+            nb["width"] = max(1, nb["width"])
+            nb["height"] = max(1, nb["height"])
+            nb["enabled"] = bool(b.get("enabled", True))
+            nb["only_on_extensions"] = bool(b.get("only_on_extensions", False))
+            result.append(nb)
+        return result
+    except Exception as e:
+        log(f"⚠️ Αδυναμία φόρτωσης του watchdog_blocks.json: {e}")
+        with STATE_LOCK:
+            STATE["extensions_action"] = "close"
+        return []
+
+def save_blocks_to_file(blocks: list) -> None:
+    try:
+        with STATE_LOCK:
+            ea = STATE.get("extensions_action", "close")
+        with open(BLOCKS_FILE, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(
+                {"extensions_action": ea, "blocks": blocks},
+                f, indent=2, ensure_ascii=False
+            )
+    except Exception as e:
+        log(f"⚠️ Αδυναμία αποθήκευσης του watchdog_blocks.json: {e}")
+
+def get_foreground_browser_hwnd():
+    """Επιστρέφει HWND του foreground window αν είναι επιλεγμένος browser και ορατό,
+    αλλιώς None."""
+    fg = user32.GetForegroundWindow()
+    if not fg:
+        return None
+    if not user32.IsWindowVisible(fg):
+        return None
+    pname = process_name_of_window(fg)
+    if pname not in get_active_browsers():
+        return None
+    if user32.IsIconic(fg):
+        return None
+    return fg
+
+def find_any_visible_browser_hwnd():
+    """Επιστρέφει HWND οποιουδήποτε ορατού, μη-minimized παραθύρου επιλεγμένου
+    browser. Χρησιμοποιείται στο Live Preview όταν το foreground είναι το GUI του
+    watchdog. Αν υπάρχουν πολλά, προτιμά το μεγαλύτερο (κύριο παράθυρο)."""
+    best = [None]
+    best_area = [0]
+    active_browsers = get_active_browsers()
+
+    def cb(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        if user32.IsIconic(hwnd):
+            return True
+        pname = process_name_of_window(hwnd)
+        if pname not in active_browsers:
+            return True
+        if user32.GetWindowTextLengthW(hwnd) == 0:
+            return True
+        rect = wt.RECT()
+        if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
+            if area > best_area[0]:
+                best_area[0] = area
+                best[0] = hwnd
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return best[0]
+
+def find_all_visible_browser_hwnds() -> list:
+    """Επιστρέφει ΛΙΣΤΑ με ΟΛΑ τα ορατά, μη-minimized παράθυρα επιλεγμένων
+    browsers (με μη-κενό τίτλο)."""
+    result = []
+    active_browsers = get_active_browsers()
+
+    def cb(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        if user32.IsIconic(hwnd):
+            return True
+        pname = process_name_of_window(hwnd)
+        if pname not in active_browsers:
+            return True
+        if user32.GetWindowTextLengthW(hwnd) == 0:
+            return True
+        result.append(hwnd)
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return result
+
+def window_is_extensions(hwnd) -> bool:
+    """True ΜΟΝΟ αν ο τίτλος του παραθύρου είναι σελίδα extensions/επεκτάσεις.
+    Αυστηρός έλεγχος: η λέξη πρέπει να είναι στην αρχή ή στο τέλος του τίτλου,
+    όχι οπουδήποτε (για να μην πιάνει κανονικές σελίδες που έχουν τη λέξη
+    'Extensions' στον τίτλο τους π.χ. 'DeepSeek - Extensions')."""
+    title = get_window_title(hwnd)
+    if not title:
+        return False
+    low = title.strip().lower()
+    for word in ("extensions", "επεκτάσεις"):
+        if low == word:
+            return True
+        if low.startswith(word + " ") or low.startswith(word + " -") or low.startswith(word + " |"):
+            return True
+        if low.endswith(" " + word) or low.endswith(" - " + word) or low.endswith(" | " + word):
+            return True
+        if (" - " + word + " - ") in low or (" | " + word + " | ") in low:
+            return True
+    return False
+
+def get_window_rect(hwnd):
+    """Επιστρέφει (left, top, right, bottom) ή None."""
+    try:
+        rect = wt.RECT()
+        if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return None
+        return (rect.left, rect.top, rect.right, rect.bottom)
+    except Exception:
+        return None
+
+def compute_block_rect(block: dict, win_rect):
+    """Υπολογίζει (x, y, w, h) του block.
+
+    - _full=True (auto-block): 90% του παραθύρου (αφήνει πάνω 10% για αλλαγή καρτέλας).
+    - only_on_extensions=True (κανονικό block): 90% ύψος, full πλάτος, κεντραρισμένο.
+    - otherwise: σταθερό width/height + anchor + offset.
+    """
+    left, top, right, bottom = win_rect
+    win_w = max(0, right - left)
+    win_h = max(0, bottom - top)
+    ox = int(block.get("offset_x", 0))
+    oy = int(block.get("offset_y", 0))
+    anchor = block.get("anchor", "top-left")
+
+    if block.get("_full", False):
+        SCALE = 0.90
+        w = max(1, int(win_w))
+        h = max(1, int(win_h * SCALE))
+        x = left
+        y = top + (win_h - h)
+        return (x, y, w, h)
+
+    if block.get("only_on_extensions", False):
+        SCALE = 0.90
+        w = max(1, int(win_w))
+        h = max(1, int(win_h * SCALE))
+        x = left + (win_w - w) // 2
+        y = top + (win_h - h)
+        return (x, y, w, h)
+
+    w = max(1, int(block.get("width", 100)))
+    h = max(1, int(block.get("height", 100)))
+    if anchor == "top-left":
+        x = left + ox
+        y = top + oy
+    elif anchor == "top-right":
+        x = right - w - ox
+        y = top + oy
+    elif anchor == "bottom-left":
+        x = left + ox
+        y = bottom - h - oy
+    else:
+        x = right - w - ox
+        y = bottom - h - oy
+    return (x, y, w, h)
 
 def process_name_of_window(hwnd) -> str:
     pid = wt.DWORD(0)
@@ -667,6 +900,226 @@ def close_extensions_tab() -> bool:
         log(f"   ⚠️ Εξαίρεση SendKeys: {e}", verbose_only=True)
         return False
 
+# ────────────────────────────── BLOCK OVERLAY MANAGER ──────────────────
+class BlockOverlayManager:
+    """Διαχειρίζεται τα tkinter.Toplevel παράθυρα των Block Zones.
+    Πρέπει να καλείται ΜΟΝΟ από το main thread (tkinter)."""
+
+    def __init__(self, root):
+        self.root = root
+        self.windows = []
+        self._visible = False
+        self._last_hwnd = 0
+        self._preview_mode = False
+        self._blocks_snapshot = []
+        self._alive = True
+        self._pending_tasks = []
+        self._tasks_lock = threading.Lock()
+        self._bg_alive = True
+
+    def _ensure_pool(self, count: int):
+        alive = []
+        for w in self.windows:
+            try:
+                if w.winfo_exists():
+                    alive.append(w)
+            except Exception:
+                pass
+        self.windows = alive
+        while len(self.windows) < count:
+            win = tk.Toplevel(self.root)
+            win.overrideredirect(True)
+            win.attributes("-topmost", True)
+            try:
+                win.attributes("-alpha", 1.0)
+            except Exception:
+                pass
+            win.configure(bg="black")
+            try:
+                win.protocol("WM_DELETE_WINDOW", lambda: None)
+            except Exception:
+                pass
+            def _block_alt_f4(event=None):
+                return "break"
+            try:
+                win.bind("<Alt-F4>", _block_alt_f4)
+                win.bind("<Alt-F4>", _block_alt_f4, add="+")
+                win.bind("<Escape>", _block_alt_f4)
+            except Exception:
+                pass
+            win.withdraw()
+            self.windows.append(win)
+
+    def _hide_all(self):
+        for w in self.windows:
+            try:
+                w.withdraw()
+            except Exception:
+                pass
+        self._visible = False
+
+    def _apply_block_to_window(self, win, block, rect, preview: bool):
+        x, y, w, h = rect
+        try:
+            win.geometry(f"{w}x{h}+{x}+{y}")
+            try:
+                if self.root.state() != "withdrawn" and self.root.winfo_viewable():
+                    win.attributes("-topmost", False)
+                    self.root.lift()
+                    self.root.attributes("-topmost", True)
+                else:
+                    win.attributes("-topmost", True)
+            except Exception:
+                pass
+            if preview:
+                win.configure(bg="#c0392b")
+                try:
+                    win.attributes("-alpha", 0.45)
+                except Exception:
+                    pass
+                for c in win.winfo_children():
+                    c.destroy()
+                tk.Label(
+                    win, text=block.get("name", "Block"),
+                    bg="#c0392b", fg="white",
+                    font=("Segoe UI", 9, "bold")
+                ).pack(expand=True)
+            else:
+                win.configure(bg="black")
+                try:
+                    win.attributes("-alpha", 1.0)
+                except Exception:
+                    pass
+                for c in win.winfo_children():
+                    c.destroy()
+            win.deiconify()
+            try:
+                if self.root.state() != "withdrawn" and self.root.winfo_viewable():
+                    win.attributes("-topmost", False)
+                    self.root.lift()
+                else:
+                    win.attributes("-topmost", True)
+            except Exception:
+                win.attributes("-topmost", True)
+        except Exception:
+            pass
+
+    def update(self):
+        """Καλείται περιοδικά από το main loop. Εμφανίζει/κρύβει με βάση τα tasks
+        που υπολογίζει το background thread."""
+        if not self._alive:
+            return
+        try:
+            with STATE_LOCK:
+                preview = STATE.get("preview_mode", False)
+                blocks = [dict(b) for b in STATE.get("blocks", [])]
+
+            self._preview_mode = preview
+            self._blocks_snapshot = blocks
+
+            with self._tasks_lock:
+                tasks = list(self._pending_tasks)
+
+            if not tasks:
+                if self._visible:
+                    self._hide_all()
+                self._last_hwnd = 0
+                return
+
+            self._ensure_pool(len(tasks))
+
+            for i, (blk, rect) in enumerate(tasks):
+                try:
+                    if not self.windows[i].winfo_exists():
+                        self.windows.pop(i)
+                        self._ensure_pool(len(tasks))
+                except Exception:
+                    pass
+                self._apply_block_to_window(self.windows[i], blk, rect, preview)
+
+            for j in range(len(tasks), len(self.windows)):
+                try:
+                    self.windows[j].withdraw()
+                except Exception:
+                    pass
+
+            self._visible = True
+            self._last_hwnd = 0
+        except Exception as e:
+            log(f"BlockOverlayManager error: {e}", verbose_only=True)
+
+    def schedule(self):
+        if not self._alive:
+            return
+        self.update()
+        try:
+            if self.root.state() != "withdrawn" and self.root.winfo_viewable():
+                self.root.lift()
+        except Exception:
+            pass
+        try:
+            self.root.after(20, self.schedule)
+        except Exception:
+            self._alive = False
+
+    def start_bg_thread(self):
+        """Background daemon thread: computes block tasks even if GUI thread stalls."""
+        def _loop():
+            while self._bg_alive:
+                try:
+                    with STATE_LOCK:
+                        running = STATE["running"]
+                        paused = STATE["paused"]
+                        preview = STATE.get("preview_mode", False)
+                        blocks = [dict(b) for b in STATE.get("blocks", [])]
+                        ext_action = STATE.get("extensions_action", "close")
+
+                    targets = []
+                    if running and not paused and blocks:
+                        targets = find_all_visible_browser_hwnds()
+                    elif running and paused and preview and blocks:
+                        targets = find_all_visible_browser_hwnds()
+
+                    tasks = []
+                    if targets:
+                        active = [b for b in blocks if (b.get("enabled", True) or preview)]
+                        has_ext_block = any(
+                            b.get("only_on_extensions", False) and b.get("enabled", True)
+                            for b in active
+                        )
+                        if ext_action == "block" and not has_ext_block:
+                            active = active + [{
+                                "_auto": True,
+                                "_full": True,
+                                "name": "Extensions block",
+                                "anchor": "bottom-left",
+                                "offset_x": 0,
+                                "offset_y": 0,
+                                "width": 100,
+                                "height": 100,
+                                "enabled": True,
+                                "only_on_extensions": True,
+                            }]
+                        for hwnd in targets:
+                            win_rect = get_window_rect(hwnd)
+                            if not win_rect:
+                                continue
+                            is_ext = window_is_extensions(hwnd)
+                            for blk in active:
+                                if blk.get("only_on_extensions", False) and not preview and not is_ext:
+                                    continue
+                                rect = compute_block_rect(blk, win_rect)
+                                tasks.append((blk, rect))
+
+                    with self._tasks_lock:
+                        self._pending_tasks = tasks
+                except Exception as e:
+                    log(f"BlockOverlayManager bg error: {e}", verbose_only=True)
+                time.sleep(0.02)
+
+        t = threading.Thread(target=_loop, daemon=True)
+        t.start()
+
 # ────────────────────────────── ΕΓΓΡΑΦΗ ΣΥΝΤΟΜΕΥΣΕΩΝ ──────────────────
 def register_all_hotkeys() -> dict:
     results = {}
@@ -783,13 +1236,29 @@ def watchdog_loop():
             if is_extensions_page_visible():
                 with STATE_LOCK:
                     already = STATE.get("extensions_block_active", False)
-                if not already:
-                    log("🚨 Ανιχνεύθηκε σελίδα Επεκτάσεων — κλείσιμο καρτέλας (anti-tamper)")
-                    with STATE_LOCK:
-                        STATE["extensions_block_active"] = True
-                    close_extensions_tab()
-                time.sleep(CHECK_INTERVAL_SEC)
-                continue
+                    ext_action = STATE.get("extensions_action", "close")
+                if ext_action == "none":
+                    if not already:
+                        log("🚨 Ανιχνεύθηκε σελίδα Επεκτάσεων — NONE mode (καμία ενέργεια)")
+                        with STATE_LOCK:
+                            STATE["extensions_block_active"] = True
+                    time.sleep(CHECK_INTERVAL_SEC)
+                    continue
+                elif ext_action == "block":
+                    if not already:
+                        log("🚨 Ανιχνεύθηκε σελίδα Επεκτάσεων — BLOCK mode (χωρίς κλείσιμο)")
+                        with STATE_LOCK:
+                            STATE["extensions_block_active"] = True
+                    time.sleep(CHECK_INTERVAL_SEC)
+                    continue
+                else:
+                    if not already:
+                        log("🚨 Ανιχνεύθηκε σελίδα Επεκτάσεων — κλείσιμο καρτέλας (anti-tamper)")
+                        with STATE_LOCK:
+                            STATE["extensions_block_active"] = True
+                        close_extensions_tab()
+                    time.sleep(CHECK_INTERVAL_SEC)
+                    continue
             else:
                 with STATE_LOCK:
                     if STATE.get("extensions_block_active", False):
@@ -947,18 +1416,79 @@ class WatchdogGUI:
         self.root = root
         self._alive = True
         self.root.title("Watchdog Χρονοδιακόπτη Διαλείμματος")
-        self.root.geometry("480x560")
+        self.root.geometry("480x590")
         self.root.resizable(False, False)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_click)
         self.root.attributes("-topmost", True)
+        # Borderless window (no native title bar)
+        try:
+            self.root.overrideredirect(True)
+        except Exception:
+            pass
+        # Clean 1px border + subtle outer frame so edges are visible
+        try:
+            self.root.configure(bg="#1a1a2e", highlightthickness=1, highlightbackground="#0f0f1a")
+        except Exception:
+            pass
+
+        # Borderless windows can lose keyboard focus on click inside Entry fields.
+        # Globally bind Entry / TEntry so any input box gets focus immediately.
+        def _focus_entry(event=None):
+            try:
+                self.root.focus_force()
+            except Exception:
+                pass
+            try:
+                event.widget.focus_set()
+            except Exception:
+                pass
+            return None
+        try:
+            self.root.bind_class("Entry", "<Button-1>", _focus_entry, add="+")
+            self.root.bind_class("TEntry", "<Button-1>", _focus_entry, add="+")
+        except Exception:
+            pass
 
         header = tk.Frame(root, bg="#1a1a2e", height=50)
         header.pack(fill="x")
+
+        # Minimize/Hide button (—) on the same row as the title, top-right
+        hide_btn = tk.Label(header, text="—", bg="#1a1a2e", fg="#95a5a6",
+                            font=("Segoe UI", 13, "bold"), cursor="hand2")
+        hide_btn.pack(side="right", padx=(0, 12))
+        hide_btn.bind("<Button-1>", lambda e: self.toggle())
+
+        # Title label — same row, aligned far left
         tk.Label(
             header, text="Watchdog Χρονοδιακόπτη Διαλείμματος",
             font=("Segoe UI", 13, "bold"),
             bg="#1a1a2e", fg="#2ecc71"
-        ).pack(pady=12)
+        ).pack(side="left", expand=True, padx=12, pady=12)
+
+        # Drag support for borderless window (click & drag on header)
+        self._drag_x = 0
+        self._drag_y = 0
+
+        def _start_drag(event):
+            self._drag_x = event.x_root - self.root.winfo_x()
+            self._drag_y = event.y_root - self.root.winfo_y()
+
+        def _do_drag(event):
+            try:
+                self.root.geometry(f"+{event.x_root - self._drag_x}+{event.y_root - self._drag_y}")
+            except Exception:
+                pass
+
+        header.bind("<Button-1>", _start_drag)
+        header.bind("<B1-Motion>", _do_drag)
+        for child in header.winfo_children():
+            if child is hide_btn:
+                continue
+            try:
+                child.bind("<Button-1>", _start_drag)
+                child.bind("<B1-Motion>", _do_drag)
+            except Exception:
+                pass
 
         self.notebook = ttk.Notebook(root)
         self.notebook.pack(fill="both", expand=True, padx=5, pady=5)
@@ -974,6 +1504,13 @@ class WatchdogGUI:
         self.tab_settings = tk.Frame(self.notebook, bg="#f0f0f0")
         self.notebook.add(self.tab_settings, text="Ρυθμίσεις")
         self._build_settings_tab()
+
+        self.tab_blocks = tk.Frame(self.notebook, bg="#f0f0f0")
+        self.notebook.add(self.tab_blocks, text="Block Zones")
+        self._build_blocks_tab()
+
+        # Lock Hotkeys/Settings/Block Zones tabs until paused
+        self._update_tab_states()
 
         footer = tk.Frame(root, bg="#1a1a2e", height=30)
         footer.pack(fill="x", side="bottom")
@@ -1048,6 +1585,7 @@ class WatchdogGUI:
         self.password_entry.bind("<Return>", lambda e: self.on_pause_resume())
         self.password_entry.bind("<FocusIn>", lambda e: self.set_typing(True))
         self.password_entry.bind("<FocusOut>", lambda e: self.set_typing(False))
+        # (το password_entry καλύπτεται πλέον από το global Entry bind_class)
 
         self.action_label = tk.Label(
             status_frame, text="", font=("Segoe UI", 9, "bold"),
@@ -1076,7 +1614,7 @@ class WatchdogGUI:
         )
         self.close_btn.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-        # ── Κύριο πλαίσιο προειδοποίησης (κρύβεται όταν W8/W9 ή όταν paused) ──
+        # ── Κύριο πλαίσιο προειδοποίησης ──
         self.warn_box = tk.Frame(status_frame, bg="#fdf2e9", padx=10, pady=10, relief="ridge", bd=1)
 
         tk.Label(self.warn_box, text="⚠️ ΜΗΝ ΠΕΙΡΑΖΕΤΕ ΤΗΝ ΕΠΕΚΤΑΣΗ", font=("Segoe UI", 10, "bold"), bg="#fdf2e9", fg="#c0392b").pack(anchor="w")
@@ -1092,7 +1630,7 @@ class WatchdogGUI:
             justify="left", wraplength=400
         ).pack(anchor="w", pady=(5, 0))
 
-        # ── Stats frame (κρυφό default; εμφανίζεται μόνο όταν paused) ──
+        # ── Stats frame ──
         self.stats_frame = tk.Frame(status_frame, bg="#eaf2fb", padx=10, pady=10, relief="ridge", bd=1)
         tk.Label(
             self.stats_frame, text="📊 Στατιστικά Watchdog",
@@ -1106,7 +1644,6 @@ class WatchdogGUI:
         cols_row.grid_columnconfigure(0, weight=1)
         cols_row.grid_columnconfigure(1, weight=1)
 
-        # Αριστερή στήλη: Uptime, Minimizes, Resets
         left_col = tk.Frame(cols_row, bg="#eaf2fb")
         left_col.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
 
@@ -1126,7 +1663,6 @@ class WatchdogGUI:
             today_lbl.pack(side="right", padx=(4, 2))
             self.stats_labels[key] = (today_lbl, total_lbl)
 
-        # Δεξιά στήλη: Ext. blocks, Clock tampers + Delete Stats
         right_col = tk.Frame(cols_row, bg="#eaf2fb")
         right_col.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
@@ -1196,12 +1732,8 @@ class WatchdogGUI:
             entry = tk.Entry(row, textvariable=var, font=("Segoe UI", 10))
             entry.pack(side="left", fill="x", expand=True)
 
-        tk.Label(frame, text="Κωδικός (απαιτείται για εφαρμογή):", bg="#f0f0f0", font=("Segoe UI", 10)).pack(anchor="w", pady=(15, 0))
-        self.hotkey_password_entry = tk.Entry(frame, show="*", font=("Segoe UI", 11))
-        self.hotkey_password_entry.pack(fill="x", pady=(5, 10))
-
         btn_row = tk.Frame(frame, bg="#f0f0f0")
-        btn_row.pack(fill="x", pady=(5, 5))
+        btn_row.pack(fill="x", pady=(15, 5))
 
         self.apply_btn = tk.Button(
             btn_row, text="Εφαρμογή Συντομεύσεων", command=self.on_apply_hotkeys,
@@ -1269,9 +1801,33 @@ class WatchdogGUI:
         )
         self.unselect_all_btn.pack(side="left", fill="x", expand=True, padx=(3, 0))
 
-        tk.Label(frame, text="Κωδικός (απαιτείται για εφαρμογή):", bg="#f0f0f0", font=("Segoe UI", 10)).pack(anchor="w", pady=(15, 0))
-        self.settings_password_entry = tk.Entry(frame, show="*", font=("Segoe UI", 11))
-        self.settings_password_entry.pack(fill="x", pady=(5, 10))
+        # Extensions action (global, in Settings tab)
+        ea_row = tk.Frame(frame, bg="#f0f0f0")
+        ea_row.pack(fill="x", pady=(12, 4))
+        tk.Label(
+            ea_row, text="Ενέργεια Επεκτάσεων:",
+            bg="#f0f0f0", font=("Segoe UI", 10, "bold"), width=18, anchor="w"
+        ).pack(side="left")
+        with STATE_LOCK:
+            _ea = STATE.get("extensions_action", "close")
+        self.ext_action_var = tk.StringVar(value=_ea)
+        ea_box = tk.Frame(ea_row, bg="#f0f0f0")
+        ea_box.pack(side="left", fill="x", expand=True)
+        for _val, _lbl in (("close", "κλείσιμο"), ("block", "block"), ("none", "κανένα")):
+            tk.Radiobutton(
+                ea_box, text=_lbl, value=_val, variable=self.ext_action_var,
+                bg="#f0f0f0", font=("Segoe UI", 9), indicatoron=0,
+                selectcolor="#aed6f1", padx=8, pady=2, bd=1, relief="ridge"
+            ).pack(side="left", padx=2)
+
+        tk.Label(
+            frame,
+            text="κλείσιμο = κλείνει την καρτέλα Επεκτάσεων με συντόμευση (Ctrl+W)\n"
+                 "block    = δείχνει block (δεν κλείνει την καρτέλα)\n"
+                 "κανένα  = δεν κάνει τίποτα (αφήνει τη σελίδα Επεκτάσεων ως έχει)",
+            bg="#f0f0f0", fg="#666", font=("Segoe UI", 8),
+            justify="left", wraplength=440
+        ).pack(anchor="w", pady=(0, 8))
 
         self.apply_settings_btn = tk.Button(
             frame, text="Εφαρμογή Ρυθμίσεων", command=self.on_apply_settings,
@@ -1285,6 +1841,332 @@ class WatchdogGUI:
         )
         self.settings_status_label.pack(anchor="w", pady=(10, 0))
 
+    # ────────────────────────────── BLOCK ZONES TAB ─────────────────────
+    def _build_blocks_tab(self):
+        frame = tk.Frame(self.tab_blocks, bg="#f0f0f0", padx=10, pady=10)
+        frame.pack(fill="both", expand=True)
+
+        tk.Label(
+            frame, text="Block Zones (επεξεργασία όταν Paused, απαιτείται κωδικός)",
+            font=("Segoe UI", 11, "bold"), bg="#f0f0f0", fg="#2c3e50"
+        ).pack(anchor="w", pady=(0, 6))
+
+        tk.Label(
+            frame, text="Τα blocks εμφανίζονται πάνω από ΟΛΑ τα ορατά παράθυρα browser όταν το watchdog είναι ενεργό.\n"
+                        "Η επεξεργασία επιτρέπεται μόνο όταν το watchdog είναι PAUSED (με κωδικό).",
+            font=("Segoe UI", 8), bg="#f0f0f0", fg="#666", justify="left", wraplength=440
+        ).pack(anchor="w", pady=(0, 8))
+
+        # Blocks list
+        list_frame = tk.Frame(frame, bg="#f0f0f0")
+        list_frame.pack(fill="x", pady=(0, 6))
+
+        self.blocks_listbox = tk.Listbox(
+            list_frame, height=5, font=("Segoe UI", 9), activestyle="none"
+        )
+        self.blocks_listbox.pack(side="left", fill="x", expand=True)
+        self.blocks_listbox.bind("<<ListboxSelect>>", self._on_block_select)
+
+        scrollbar = tk.Scrollbar(list_frame, orient="vertical", command=self.blocks_listbox.yview)
+        scrollbar.pack(side="right", fill="y")
+        self.blocks_listbox.config(yscrollcommand=scrollbar.set)
+
+        # Edit form — compact
+        form = tk.LabelFrame(frame, text="Επεξεργασία Block", bg="#f0f0f0", font=("Segoe UI", 9, "bold"))
+        form.pack(fill="x", pady=(0, 6))
+
+        self.blk_name_var = tk.StringVar(value="Block")
+        self.blk_anchor_var = tk.StringVar(value="top-left")
+        self.blk_ox_var = tk.StringVar(value="0")
+        self.blk_oy_var = tk.StringVar(value="0")
+        self.blk_w_var = tk.StringVar(value="200")
+        self.blk_h_var = tk.StringVar(value="150")
+        self.blk_enabled_var = tk.BooleanVar(value=True)
+        self.blk_only_ext_var = tk.BooleanVar(value=False)
+
+        # Row 1: Name (full width)
+        r1 = tk.Frame(form, bg="#f0f0f0")
+        r1.pack(fill="x", pady=1)
+        r1.grid_columnconfigure(1, weight=1)
+
+        tk.Label(r1, text="Όνομα:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w").grid(row=0, column=0, sticky="w", padx=(0, 4))
+        tk.Entry(r1, textvariable=self.blk_name_var, font=("Segoe UI", 9)).grid(row=0, column=1, sticky="ew")
+
+        # Row 1.5: Anchor (4 radio buttons on their own row, 2x2 compact grid)
+        r1b = tk.Frame(form, bg="#f0f0f0")
+        r1b.pack(fill="x", pady=1)
+        tk.Label(r1b, text="Γωνία:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w", width=10).pack(side="left")
+        anchor_box = tk.Frame(r1b, bg="#f0f0f0")
+        anchor_box.pack(side="left", fill="x", expand=True)
+        for i, _a in enumerate(VALID_ANCHORS):
+            tk.Radiobutton(
+                anchor_box, text=_a, value=_a, variable=self.blk_anchor_var,
+                bg="#f0f0f0", font=("Segoe UI", 8), indicatoron=0,
+                selectcolor="#aed6f1", padx=4, pady=1, bd=1, relief="ridge"
+            ).grid(row=i // 2, column=i % 2, sticky="ew", padx=1, pady=1)
+        anchor_box.grid_columnconfigure(0, weight=1)
+        anchor_box.grid_columnconfigure(1, weight=1)
+
+        # Row 2: Offset X + Offset Y + Width + Height (4 columns)
+        r2 = tk.Frame(form, bg="#f0f0f0")
+        r2.pack(fill="x", pady=1)
+        for c in (1, 3, 5, 7):
+            r2.grid_columnconfigure(c, weight=1)
+
+        tk.Label(r2, text="Offset X:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w").grid(row=0, column=0, sticky="w", padx=(0, 4))
+        tk.Entry(r2, textvariable=self.blk_ox_var, font=("Segoe UI", 9)).grid(row=0, column=1, sticky="ew", padx=(0, 8))
+        tk.Label(r2, text="Offset Y:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w").grid(row=0, column=2, sticky="w", padx=(0, 4))
+        tk.Entry(r2, textvariable=self.blk_oy_var, font=("Segoe UI", 9)).grid(row=0, column=3, sticky="ew", padx=(0, 8))
+        tk.Label(r2, text="Πλάτος:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w").grid(row=0, column=4, sticky="w", padx=(0, 4))
+        tk.Entry(r2, textvariable=self.blk_w_var, font=("Segoe UI", 9)).grid(row=0, column=5, sticky="ew", padx=(0, 8))
+        tk.Label(r2, text="Ύψος:", bg="#f0f0f0", font=("Segoe UI", 9), anchor="w").grid(row=0, column=6, sticky="w", padx=(0, 4))
+        tk.Entry(r2, textvariable=self.blk_h_var, font=("Segoe UI", 9)).grid(row=0, column=7, sticky="ew")
+
+        # Row 3: Checkboxes
+        en_row = tk.Frame(form, bg="#f0f0f0")
+        en_row.pack(fill="x", pady=(2, 0))
+        tk.Checkbutton(
+            en_row, text="Ενεργό", variable=self.blk_enabled_var,
+            bg="#f0f0f0", font=("Segoe UI", 9)
+        ).pack(side="left")
+        tk.Checkbutton(
+            en_row, text="Μόνο σε σελίδα Επεκτάσεων", variable=self.blk_only_ext_var,
+            bg="#f0f0f0", font=("Segoe UI", 9)
+        ).pack(side="left", padx=(12, 0))
+
+        # Management buttons
+        btn1 = tk.Frame(frame, bg="#f0f0f0")
+        btn1.pack(fill="x", pady=(0, 3))
+        tk.Button(
+            btn1, text="➕ Νέο Block", command=self.on_block_add,
+            bg="#2ecc71", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=6, pady=5
+        ).pack(side="left", fill="x", expand=True, padx=(0, 3))
+        tk.Button(
+            btn1, text="💾 Αποθήκευση Επεξεργασίας", command=self.on_block_update,
+            bg="#3498db", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=6, pady=5
+        ).pack(side="left", fill="x", expand=True, padx=(3, 0))
+
+        btn2 = tk.Frame(frame, bg="#f0f0f0")
+        btn2.pack(fill="x", pady=(0, 3))
+        tk.Button(
+            btn2, text="🗑️ Διαγραφή Επιλεγμένου", command=self.on_block_delete,
+            bg="#e74c3c", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=6, pady=5
+        ).pack(side="left", fill="x", expand=True, padx=(0, 3))
+        tk.Button(
+            btn2, text="⏯️ Toggle Enabled", command=self.on_block_toggle,
+            bg="#f39c12", fg="white", font=("Segoe UI", 9, "bold"), relief="flat", padx=6, pady=5
+        ).pack(side="left", fill="x", expand=True, padx=(3, 0))
+
+        # Preview mode toggle
+        prev_row = tk.Frame(frame, bg="#f0f0f0")
+        prev_row.pack(fill="x", pady=(4, 4))
+        self.preview_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            prev_row, text="👁️ Live Preview (Test Mode)",
+            variable=self.preview_var, command=self.on_toggle_preview,
+            bg="#f0f0f0", font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w")
+
+        self.blocks_status_label = tk.Label(
+            frame, text="", font=("Segoe UI", 8, "bold"),
+            bg="#f0f0f0", fg="#555", wraplength=440, justify="left"
+        )
+        self.blocks_status_label.pack(anchor="w")
+
+        self._refresh_blocks_list()
+
+    def _blocks_require_paused(self) -> bool:
+        with STATE_LOCK:
+            return STATE["paused"]
+
+    def _tabs_editable(self) -> bool:
+        """True if non-Status tabs are currently editable (i.e. watchdog is paused)."""
+        with STATE_LOCK:
+            return STATE["paused"]
+
+    def _update_tab_states(self):
+        """Lock or unlock Hotkeys/Settings/Block Zones tabs based on pause state.
+        Status tab is always enabled."""
+        try:
+            paused = self._tabs_editable()
+            new_state = "normal" if paused else "disabled"
+            self.notebook.tab(self.tab_hotkeys, state=new_state)
+            self.notebook.tab(self.tab_settings, state=new_state)
+            self.notebook.tab(self.tab_blocks, state=new_state)
+            if not paused:
+                try:
+                    current = self.notebook.index(self.notebook.select())
+                    if current != 0:
+                        self.notebook.select(self.tab_status)
+                except Exception:
+                    pass
+        except tk.TclError:
+            pass
+
+    def _refresh_blocks_list(self):
+        try:
+            self.blocks_listbox.delete(0, tk.END)
+            with STATE_LOCK:
+                blocks = list(STATE.get("blocks", []))
+            for b in blocks:
+                en = "✔" if b.get("enabled", True) else "✘"
+                ext = " [EXT]" if b.get("only_on_extensions", False) else ""
+                self.blocks_listbox.insert(
+                    tk.END,
+                    f"{en} {b.get('name','?')}{ext}  [{b.get('anchor','?')}]  "
+                    f"({b.get('offset_x',0)},{b.get('offset_y',0)}) "
+                    f"{b.get('width',0)}x{b.get('height',0)}"
+                )
+        except Exception:
+            pass
+
+    def _selected_block_index(self):
+        try:
+            sel = self.blocks_listbox.curselection()
+            if not sel:
+                return None
+            return int(sel[0])
+        except Exception:
+            return None
+
+    def _on_block_select(self, _event=None):
+        idx = self._selected_block_index()
+        if idx is None:
+            return
+        with STATE_LOCK:
+            blocks = list(STATE.get("blocks", []))
+        if idx >= len(blocks):
+            return
+        b = blocks[idx]
+        self.blk_name_var.set(b.get("name", "Block"))
+        self.blk_anchor_var.set(b.get("anchor", "top-left"))
+        self.blk_ox_var.set(str(b.get("offset_x", 0)))
+        self.blk_oy_var.set(str(b.get("offset_y", 0)))
+        self.blk_w_var.set(str(b.get("width", 200)))
+        self.blk_h_var.set(str(b.get("height", 150)))
+        self.blk_enabled_var.set(bool(b.get("enabled", True)))
+        self.blk_only_ext_var.set(bool(b.get("only_on_extensions", False)))
+
+    def _check_blocks_password(self) -> bool:
+        # Password is validated once in Status tab when entering Pause mode.
+        return True
+
+    def _read_form_block(self):
+        try:
+            name = self.blk_name_var.get().strip() or "Block"
+            anchor = self.blk_anchor_var.get().strip().lower()
+            if anchor not in VALID_ANCHORS:
+                anchor = "top-left"
+            ox = int(self.blk_ox_var.get() or 0)
+            oy = int(self.blk_oy_var.get() or 0)
+            w = max(1, int(self.blk_w_var.get() or 100))
+            h = max(1, int(self.blk_h_var.get() or 100))
+            enabled = bool(self.blk_enabled_var.get())
+            only_ext = bool(self.blk_only_ext_var.get())
+            return {
+                "name": name[:60], "anchor": anchor,
+                "offset_x": ox, "offset_y": oy,
+                "width": w, "height": h,
+                "enabled": enabled,
+                "only_on_extensions": only_ext,
+            }
+        except Exception:
+            self.blocks_status_label.config(text="❌ Μη έγκυρες τιμές", fg="#e74c3c")
+            return None
+
+    def on_block_add(self):
+        if not self._blocks_require_paused():
+            self.blocks_status_label.config(text="⚠️ Πατήστε Pause πρώτα", fg="#e74c3c")
+            return
+        if not self._check_blocks_password():
+            return
+        data = self._read_form_block()
+        if not data:
+            return
+        nb = _default_block()
+        nb.update(data)
+        with STATE_LOCK:
+            STATE["blocks"].append(nb)
+            blocks = list(STATE["blocks"])
+        save_blocks_to_file(blocks)
+        self._refresh_blocks_list()
+        self.blocks_status_label.config(text="✅ Προστέθηκε", fg="#27ae60")
+
+    def on_block_update(self):
+        if not self._blocks_require_paused():
+            self.blocks_status_label.config(text="⚠️ Πατήστε Pause πρώτα", fg="#e74c3c")
+            return
+        if not self._check_blocks_password():
+            return
+        idx = self._selected_block_index()
+        if idx is None:
+            self.blocks_status_label.config(text="⚠️ Επιλέξτε block", fg="#e74c3c")
+            return
+        data = self._read_form_block()
+        if not data:
+            return
+        with STATE_LOCK:
+            blocks = list(STATE.get("blocks", []))
+            if idx >= len(blocks):
+                return
+            blocks[idx].update(data)
+            STATE["blocks"] = blocks
+        save_blocks_to_file(blocks)
+        self._refresh_blocks_list()
+        self.blocks_status_label.config(text="✅ Ενημερώθηκε", fg="#27ae60")
+
+    def on_block_delete(self):
+        if not self._blocks_require_paused():
+            self.blocks_status_label.config(text="⚠️ Πατήστε Pause πρώτα", fg="#e74c3c")
+            return
+        if not self._check_blocks_password():
+            return
+        idx = self._selected_block_index()
+        if idx is None:
+            self.blocks_status_label.config(text="⚠️ Επιλέξτε block", fg="#e74c3c")
+            return
+        with STATE_LOCK:
+            blocks = list(STATE.get("blocks", []))
+            if idx >= len(blocks):
+                return
+            blocks.pop(idx)
+            STATE["blocks"] = blocks
+        save_blocks_to_file(blocks)
+        self._refresh_blocks_list()
+        self.blocks_status_label.config(text="✅ Διαγράφηκε", fg="#27ae60")
+
+    def on_block_toggle(self):
+        if not self._blocks_require_paused():
+            self.blocks_status_label.config(text="⚠️ Πατήστε Pause πρώτα", fg="#e74c3c")
+            return
+        if not self._check_blocks_password():
+            return
+        idx = self._selected_block_index()
+        if idx is None:
+            self.blocks_status_label.config(text="⚠️ Επιλέξτε block", fg="#e74c3c")
+            return
+        with STATE_LOCK:
+            blocks = list(STATE.get("blocks", []))
+            if idx >= len(blocks):
+                return
+            blocks[idx]["enabled"] = not bool(blocks[idx].get("enabled", True))
+            STATE["blocks"] = blocks
+        save_blocks_to_file(blocks)
+        self._refresh_blocks_list()
+        self.blocks_status_label.config(text="✅ Toggled", fg="#27ae60")
+
+    def on_toggle_preview(self):
+        if not self._blocks_require_paused():
+            self.preview_var.set(False)
+            self.blocks_status_label.config(text="⚠️ Πατήστε Pause πρώτα για Preview", fg="#e74c3c")
+            return
+        with STATE_LOCK:
+            STATE["preview_mode"] = bool(self.preview_var.get())
+        self.blocks_status_label.config(
+            text="👁️ Preview ON" if self.preview_var.get() else "Preview OFF",
+            fg="#3498db"
+        )
+
     def on_select_all(self):
         for var in self.browser_vars.values():
             var.set(True)
@@ -1294,15 +2176,9 @@ class WatchdogGUI:
             var.set(False)
 
     def on_apply_hotkeys(self):
-        pw = self.hotkey_password_entry.get()
-        if not pw:
-            self.hotkey_status_label.config(text="⚠️ Εισάγετε πρώτα τον κωδικό", fg="#e74c3c")
+        if not self._tabs_editable():
+            self.hotkey_status_label.config(text="⚠️ Πατήστε Pause πρώτα για επεξεργασία", fg="#e74c3c")
             return
-        if not check_password(pw):
-            self.hotkey_status_label.config(text="❌ Λάθος κωδικός", fg="#e74c3c")
-            self.hotkey_password_entry.delete(0, tk.END)
-            return
-
         new_hotkeys = {}
         for key, var in self.hotkey_vars.items():
             text = var.get().strip()
@@ -1340,7 +2216,6 @@ class WatchdogGUI:
             self.hotkey_status_label.config(text="⚠️ Το νήμα συντομεύσεων δεν είναι έτοιμο", fg="#e67e22")
 
         save_hotkeys_to_file(new_hotkeys)
-        self.hotkey_password_entry.delete(0, tk.END)
 
     def _check_hotkey_result(self):
         with STATE_LOCK:
@@ -1361,15 +2236,9 @@ class WatchdogGUI:
         self.hotkey_status_label.config(text="Φορτώθηκαν οι προεπιλογές — πατήστε Εφαρμογή", fg="#3498db")
 
     def on_apply_settings(self):
-        pw = self.settings_password_entry.get()
-        if not pw:
-            self.settings_status_label.config(text="⚠️ Εισάγετε πρώτα τον κωδικό", fg="#e74c3c")
+        if not self._tabs_editable():
+            self.settings_status_label.config(text="⚠️ Πατήστε Pause πρώτα για επεξεργασία", fg="#e74c3c")
             return
-        if not check_password(pw):
-            self.settings_status_label.config(text="❌ Λάθος κωδικός", fg="#e74c3c")
-            self.settings_password_entry.delete(0, tk.END)
-            return
-
         new_browsers = {}
         for proc, var in self.browser_vars.items():
             new_browsers[proc] = var.get()
@@ -1378,11 +2247,17 @@ class WatchdogGUI:
             self.settings_status_label.config(text="⚠️ Επιλέξτε τουλάχιστον έναν browser", fg="#e74c3c")
             return
 
+        new_ext_action = self.ext_action_var.get().strip().lower()
+        if new_ext_action not in ("close", "block", "none"):
+            new_ext_action = "close"
+
         with STATE_LOCK:
             STATE["browsers"] = new_browsers
+            STATE["extensions_action"] = new_ext_action
+            blocks = list(STATE.get("blocks", []))
 
         save_settings_to_file(new_browsers)
-        self.settings_password_entry.delete(0, tk.END)
+        save_blocks_to_file(blocks)  # persist extensions_action
         self.settings_status_label.config(text="✅ Οι ρυθμίσεις εφαρμόστηκαν", fg="#27ae60")
 
     def set_typing(self, value):
@@ -1498,12 +2373,19 @@ class WatchdogGUI:
         with STATE_LOCK:
             STATE["paused"] = not STATE["paused"]
             now_paused = STATE["paused"]
+            if not now_paused:
+                STATE["preview_mode"] = False
         if now_paused:
             self.action_label.config(text="⏸️ Σε παύση — το watchdog σταμάτησε.", fg="#f39c12")
             self.status_label.config(text="⏸️ Σε παύση", fg="#f39c12")
         else:
             self.action_label.config(text="▶️ Συνέχεια — το watchdog ενεργό.", fg="#27ae60")
             self.status_label.config(text="✅ Ενεργό", fg="#27ae60")
+            try:
+                self.preview_var.set(False)
+            except Exception:
+                pass
+        self._update_tab_states()
 
     def on_restart(self):
         pw = self.password_entry.get()
@@ -1541,7 +2423,12 @@ class WatchdogGUI:
 
     def show(self):
         self.root.deiconify()
+        try:
+            self.root.overrideredirect(True)
+        except Exception:
+            pass
         self.root.lift()
+        self.root.attributes("-topmost", True)
         self.root.focus_force()
 
 # ────────────────────────────── ΒΡΟΧΟΣ ΣΥΝΤΟΜΕΥΣΕΩΝ ─────────────────────
@@ -1598,15 +2485,21 @@ def main():
 
     loaded_hotkeys = load_hotkeys_from_file()
     loaded_browsers = load_settings_from_file()
+    loaded_blocks = load_blocks_from_file()
     with STATE_LOCK:
         STATE["hotkeys"] = loaded_hotkeys
         STATE["browsers"] = loaded_browsers
+        STATE["blocks"] = loaded_blocks
 
     threading.Thread(target=watchdog_loop, daemon=True).start()
 
     root = tk.Tk()
     app = WatchdogGUI(root)
     gui_ref = [app]
+
+    overlay_mgr = BlockOverlayManager(root)
+    overlay_mgr.start_bg_thread()
+    overlay_mgr.schedule()
 
     threading.Thread(target=hotkey_loop, args=(gui_ref,), daemon=True).start()
 
@@ -1634,6 +2527,10 @@ def main():
     finally:
         with STATE_LOCK:
             STATE["running"] = False
+        try:
+            overlay_mgr._bg_alive = False
+        except Exception:
+            pass
         if MUTEX_HANDLE:
             try:
                 kernel32.CloseHandle(MUTEX_HANDLE)

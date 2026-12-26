@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const breakInput = document.getElementById("breakTimeInput");
   const workBoostMinInput = document.getElementById("workBoostMinInput");
   const workBoostLimitInput = document.getElementById("workBoostLimitInput");
+  const dailyResetLimitInput = document.getElementById("dailyResetLimitInput");
   const customMessageInput = document.getElementById("customMessageInput");
   const presetAdultsBtn = document.getElementById("presetAdultsBtn");
   const presetKidsBtn = document.getElementById("presetKidsBtn");
@@ -56,6 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
     "userBreakTime",
     "workBoostMinutes",
     "workBoostLimit",
+    "dailyResetLimit",
     "userCustomMessage",
     "skipOnMedia",
     "enableSkipBtn",
@@ -239,6 +241,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!Number.isFinite(n) || n < 0 || n > 1000) return undefined;
         return Math.floor(n);
       }
+      case "dailyResetLimit": {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 1000) return undefined;
+        return Math.floor(n);
+      }
       case "userCustomMessage": {
         if (typeof value !== "string") return undefined;
         if (value.length > 10000) return undefined;
@@ -391,6 +398,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (validSettings.workBoostLimit !== undefined) {
           workBoostLimitInput.value = validSettings.workBoostLimit;
         }
+        if (validSettings.dailyResetLimit !== undefined) {
+          dailyResetLimitInput.value = validSettings.dailyResetLimit;
+        }
         if (validSettings.userCustomMessage !== undefined && customMessageInput) {
           customMessageInput.value = validSettings.userCustomMessage;
         }
@@ -453,6 +463,7 @@ document.addEventListener("DOMContentLoaded", () => {
       breakInput.value = data.userBreakTime || 15;
       workBoostMinInput.value = data.workBoostMinutes ?? 5;
       workBoostLimitInput.value = data.workBoostLimit ?? 2;
+      dailyResetLimitInput.value = data.dailyResetLimit ?? 3;
       skipMediaCheck.checked = data.skipOnMedia || false;
       enableSkipBtnCheck.checked = data.enableSkipBtn !== false;
       dailyStatePersistenceCheck.checked = data.dailyStatePersistence !== false;
@@ -546,6 +557,11 @@ document.addEventListener("DOMContentLoaded", () => {
     chrome.storage.local.set({ workBoostLimit: val });
   });
 
+  dailyResetLimitInput.addEventListener("input", () => {
+    const val = Math.max(0, parseInt(dailyResetLimitInput.value) || 0);
+    chrome.storage.local.set({ dailyResetLimit: val });
+  });
+
   if (customMessageInput) {
     customMessageInput.addEventListener("input", () => {
       chrome.storage.local.set({ userCustomMessage: customMessageInput.value });
@@ -568,6 +584,8 @@ document.addEventListener("DOMContentLoaded", () => {
     else if (periodType === "custom") periodDays = Math.max(1, parseInt(statsCustomDaysInput.value) || 7);
     else if (periodType === "never") periodDays = 0;
 
+    const resetLimit = Math.max(0, parseInt(dailyResetLimitInput.value) || 0);
+
     chrome.storage.local.set({
       userInitialWorkTime: initTime,
       userWorkTime: wTime,
@@ -576,6 +594,7 @@ document.addEventListener("DOMContentLoaded", () => {
       breakTime: bTime,
       workBoostMinutes: boostMin,
       workBoostLimit: boostLim,
+      dailyResetLimit: resetLimit,
       workBoostUsed: 0,
       timeLeft: initTime * 60,
       currentState: "work",
@@ -585,7 +604,6 @@ document.addEventListener("DOMContentLoaded", () => {
       statsPeriodType: periodType,
       statsPeriodDays: periodDays,
       isStopped: false,
-      // When user presses Start, always begin a fresh period
       statsPeriodStart: Date.now()
     }, () => {
       chrome.runtime.sendMessage({ action: "startTimer" });

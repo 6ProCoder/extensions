@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const breakInput = document.getElementById("breakTimeInput");
   const workBoostMinInput = document.getElementById("workBoostMinInput");
   const workBoostLimitInput = document.getElementById("workBoostLimitInput");
+  const dailyResetLimitInput = document.getElementById("dailyResetLimitInput");
   const customMessageInput = document.getElementById("customMessageInput");
   const presetAdultsBtn = document.getElementById("presetAdultsBtn");
   const presetKidsBtn = document.getElementById("presetKidsBtn");
@@ -56,6 +57,7 @@ document.addEventListener("DOMContentLoaded", () => {
     "userBreakTime",
     "workBoostMinutes",
     "workBoostLimit",
+    "dailyResetLimit",
     "userCustomMessage",
     "skipOnMedia",
     "enableSkipBtn",
@@ -235,6 +237,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!Number.isFinite(n) || n < 0 || n > 1000) return undefined;
         return Math.floor(n);
       }
+      case "dailyResetLimit": {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 1000) return undefined;
+        return Math.floor(n);
+      }
       case "userCustomMessage": {
         if (typeof value !== "string") return undefined;
         if (value.length > 10000) return undefined;
@@ -384,6 +391,9 @@ document.addEventListener("DOMContentLoaded", () => {
         if (validSettings.workBoostLimit !== undefined) {
           workBoostLimitInput.value = validSettings.workBoostLimit;
         }
+        if (validSettings.dailyResetLimit !== undefined && dailyResetLimitInput) {
+          dailyResetLimitInput.value = validSettings.dailyResetLimit;
+        }
         if (validSettings.userCustomMessage !== undefined && customMessageInput) {
           customMessageInput.value = validSettings.userCustomMessage;
         }
@@ -428,6 +438,7 @@ document.addEventListener("DOMContentLoaded", () => {
       "userBreakTime",
       "workBoostMinutes",
       "workBoostLimit",
+      "dailyResetLimit",
       "userCustomMessage",
       "timeLeft",
       "currentState",
@@ -446,6 +457,9 @@ document.addEventListener("DOMContentLoaded", () => {
       breakInput.value = data.userBreakTime || 15;
       workBoostMinInput.value = data.workBoostMinutes ?? 5;
       workBoostLimitInput.value = data.workBoostLimit ?? 2;
+      if (dailyResetLimitInput) {
+        dailyResetLimitInput.value = data.dailyResetLimit ?? 3;
+      }
       skipMediaCheck.checked = data.skipOnMedia || false;
       enableSkipBtnCheck.checked = data.enableSkipBtn !== false;
       dailyStatePersistenceCheck.checked = data.dailyStatePersistence !== false;
@@ -538,6 +552,13 @@ document.addEventListener("DOMContentLoaded", () => {
     chrome.storage.local.set({ workBoostLimit: val });
   });
 
+  if (dailyResetLimitInput) {
+    dailyResetLimitInput.addEventListener("input", () => {
+      const val = Math.max(0, parseInt(dailyResetLimitInput.value) || 0);
+      chrome.storage.local.set({ dailyResetLimit: val });
+    });
+  }
+
   if (customMessageInput) {
     customMessageInput.addEventListener("input", () => {
       chrome.storage.local.set({ userCustomMessage: customMessageInput.value });
@@ -550,6 +571,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const bTime = parseInt(breakInput.value) || 15;
     const boostMin = Math.max(1, parseInt(workBoostMinInput.value) || 1);
     const boostLim = Math.max(0, parseInt(workBoostLimitInput.value) || 0);
+    const resetLimit = dailyResetLimitInput
+      ? Math.max(0, parseInt(dailyResetLimitInput.value) || 0)
+      : 3;
 
     const periodType = statsPeriodSelect.value;
     let periodDays = 0;
@@ -567,6 +591,7 @@ document.addEventListener("DOMContentLoaded", () => {
       breakTime: bTime,
       workBoostMinutes: boostMin,
       workBoostLimit: boostLim,
+      dailyResetLimit: resetLimit,
       workBoostUsed: 0,
       timeLeft: initTime * 60,
       currentState: "work",
@@ -581,51 +606,7 @@ document.addEventListener("DOMContentLoaded", () => {
       chrome.runtime.sendMessage({ action: "startTimer" });
     });
   });
-// ─────────────────────────────────────────────────────────────
-// RESET PERIOD (moved from status.js)
-// ─────────────────────────────────────────────────────────────
-function showPopupStatus(text, color) {
-  const el = document.getElementById("statusMsg");
-  if (!el) return;
-  el.textContent = text;
-  el.style.color = color || "#333";
-  clearTimeout(showPopupStatus._t);
-  showPopupStatus._t = setTimeout(() => {
-    el.textContent = "";
-  }, 3000);
-}
 
-document.getElementById("resetBtn").addEventListener("click", () => {
-  if (!confirm("Να γίνει επαναφορά των στατιστικών για την τρέχουσα περίοδο;")) {
-    return;
-  }
-
-  chrome.storage.local.get(["statsLog"], (res) => {
-    const log = res.statsLog || { days: {}, launchStats: {} };
-    log.days = {};
-
-    if (!log.launchStats) {
-      log.launchStats = {
-        todayLaunches: 0,
-        todayDate: "",
-        periodLaunches: 0,
-        lastLaunchDate: "",
-        lastLaunchTime: 0
-      };
-    }
-    log.launchStats.periodLaunches = 0;
-
-    chrome.storage.local.set(
-      {
-        statsLog: log,
-        statsPeriodStart: Date.now()
-      },
-      () => {
-        showPopupStatus("✅ Τα στατιστικά της περιόδου διαγράφηκαν.", "#27ae60");
-      }
-    );
-  });
-});
   stopBtn.addEventListener("click", () => {
     chrome.storage.local.set({
       isStopped: true,
@@ -636,4 +617,53 @@ document.getElementById("resetBtn").addEventListener("click", () => {
       updateUI(0, "work", true);
     });
   });
+
+  // ─────────────────────────────────────────────────────────────
+  // RESET PERIOD (μετακινήθηκε από το status.js)
+  // ─────────────────────────────────────────────────────────────
+  function showPopupStatus(text, color) {
+    const el = document.getElementById("statusMsg");
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = color || "#333";
+    clearTimeout(showPopupStatus._t);
+    showPopupStatus._t = setTimeout(() => {
+      el.textContent = "";
+    }, 3000);
+  }
+
+  const resetPeriodBtn = document.getElementById("resetBtn");
+  if (resetPeriodBtn) {
+    resetPeriodBtn.addEventListener("click", () => {
+      if (!confirm("Να γίνει επαναφορά των στατιστικών για την τρέχουσα περίοδο;")) {
+        return;
+      }
+
+      chrome.storage.local.get(["statsLog"], (res) => {
+        const log = res.statsLog || { days: {}, launchStats: {} };
+        log.days = {};
+
+        if (!log.launchStats) {
+          log.launchStats = {
+            todayLaunches: 0,
+            todayDate: "",
+            periodLaunches: 0,
+            lastLaunchDate: "",
+            lastLaunchTime: 0
+          };
+        }
+        log.launchStats.periodLaunches = 0;
+
+        chrome.storage.local.set(
+          {
+            statsLog: log,
+            statsPeriodStart: Date.now()
+          },
+          () => {
+            showPopupStatus("✅ Τα στατιστικά της περιόδου διαγράφηκαν.", "#27ae60");
+          }
+        );
+      });
+    });
+  }
 });

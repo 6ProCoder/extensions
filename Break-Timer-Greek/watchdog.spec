@@ -1,6 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
 
-
 a = Analysis(
     ['watchdog_exe/watchdog.pyw'],
     pathex=[],
@@ -10,7 +9,20 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['matplotlib', 'numpy', 'scipy', 'PIL', 'pandas', 'unittest', 'pydoc', 'doctest', 'test', 'distutils', 'setuptools', 'email', 'http', 'xml', 'pickle'],
+    excludes=[
+        # Heavy libraries not used
+        'matplotlib', 'numpy', 'scipy', 'PIL', 'pandas',
+        # Testing/dev
+        'unittest', 'doctest', 'test', 'pydoc',
+        'distutils', 'setuptools',
+        # Networking/IO not used directly
+        'email', 'http', 'xml',
+        # Optional modules not used
+        'sqlite3', 'ssl', 'bz2', 'lzma',
+        'asyncio', 'multiprocessing',
+        # NOTE: DO NOT exclude: tkinter, tkinter.ttk, tkinter.messagebox,
+        #       ctypes, hashlib, json, os, re, subprocess, sys, threading, time
+    ],
     noarchive=False,
     optimize=0,
 )
@@ -43,3 +55,4 @@ coll = COLLECT(
     upx_exclude=[],
     name='watchdog',
 )
+# py -3.12 -m PyInstaller --clean --noconfirm watchdog.spec

@@ -1,4 +1,4 @@
-// background.js — Break Timer Strict Loop v4.2
+// background.js — Break Timer Strict Loop v5.5
 // Status in separate popup — closes BEFORE reset so Opera GX doesn't get confused
 
 const ALARM_NAME = "breakTimerTick";
@@ -32,6 +32,9 @@ const DEFAULTS = {
   workBoostMinutes: 5,
   workBoostLimit: 2,
   workBoostUsed: 0,
+  dailyResetLimit: 3,
+  dailyResetCount: 0,
+  lastResetDate: "",
   enableSkipBtn: true,
   timeLeft: 60 * 60,
   totalSeconds: 0,
@@ -315,20 +318,15 @@ function openStatusTab() {
       }
     }
 
-    chrome.windows.create(
-      {
-        url: statusUrl,
-        type: "popup",
-        width: 420,
-        height: 620,
-        focused: false,
-        top: 50,
-        left: 50
-      },
-      () => {
-        statusWindowOpening = false;
-      }
-    );
+	chrome.windows.create(
+	  { url: statusUrl, type: "popup", width: 420, height: 620, focused: false },
+	  (win) => {
+		if (win && win.id) {
+		  chrome.windows.update(win.id, { state: "minimized" });
+		}
+		statusWindowOpening = false;
+	  }
+	);
   });
 }
 
@@ -468,7 +466,8 @@ function applyStartupLogic() {
     [
       "currentState", "timeLeft", "breakEndsAt", "workEndsAt", "lastActiveDate",
       "userInitialWorkTime", "userWorkTime", "userBreakTime", "workBoostUsed",
-      "dailyStatePersistence"
+      "dailyStatePersistence",
+      "dailyResetLimit", "dailyResetCount", "lastResetDate"
     ],
     (res) => {
       const now = Date.now();
@@ -478,7 +477,30 @@ function applyStartupLogic() {
       const bMin = res.userBreakTime || 15;
       const persistenceEnabled = res.dailyStatePersistence !== false;
 
-      // ── If persistence is DISABLED → clean reset (old behaviour) ──
+      // ── Daily Reset Limit logic ──
+      const dailyResetLimit = res.dailyResetLimit != null ? Number(res.dailyResetLimit) : 3;
+      let dailyResetCount = Number(res.dailyResetCount) || 0;
+      let lastResetDate = res.lastResetDate || "";
+
+      // 1) New day → reset counter
+      if (lastResetDate !== today) {
+        dailyResetCount = 0;
+        lastResetDate = today;
+      }
+
+      // 2) Decide if we're allowed to reset
+      const canReset = dailyResetCount < dailyResetLimit;
+      if (canReset) {
+        dailyResetCount += 1;
+      }
+
+      // Persist the counter state immediately
+      chrome.storage.local.set({
+        dailyResetCount: dailyResetCount,
+        lastResetDate: lastResetDate
+      });
+
+      // ── Αν η διατήρηση είναι ΑΠΕΝΕΡΓΟΠΟΙΗΜΕΝΗ → καθαρό reset (παλιά συμπεριφορά) ──
       if (!persistenceEnabled) {
         chrome.storage.local.set({
           totalSeconds: 0,
@@ -497,6 +519,13 @@ function applyStartupLogic() {
           scheduleWeeklyReset();
         });
         return;
+      }
+
+      // ── If reset is NOT allowed (limit reached) → resume persisted state ──
+      if (!canReset) {
+        // Resume from persisted state (same-day rules below), but do NOT reset.
+        // Note: we still fall through to the normal same-day resume logic below,
+        // so the timer continues where it left off.
       }
 
       // ── Persistence ENABLED ──
@@ -554,8 +583,8 @@ function applyStartupLogic() {
         return;
       }
 
-      // Rule 2c: SAME DAY, time ran out while away → NO Initial Time!
-      //   The daily 60-min allotment is already consumed. Go straight to Work cycle.
+      // Κανόνας 2γ: ΙΔΙΑ ΜΕΡΑ, έληξε ο χρόνος όσο έλειπε → ΟΧΙ Initial Time!
+      //   Το ημερήσιο 60λεπτο έχει ήδη καταναλωθεί. Πάμε κατευθείαν στον κύκλο Work.
       chrome.storage.local.set({
         totalSeconds: 0,
         isStopped: false,
