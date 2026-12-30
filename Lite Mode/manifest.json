@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Lite Mode — Ultra Lightweight Web",
-  "version": "1.2.0",
+  "version": "2.1.0",
   "description": "Load ultra-lightweight mobile versions of websites. Save-Data headers + optional media blocking for maximum speed.",
   "permissions": [
     "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
     "storage",
     "tabs"
   ],

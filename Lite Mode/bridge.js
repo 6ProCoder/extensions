@@ -13,7 +13,7 @@
   }
 
   const DEFAULT_UA =
-    "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
     `(KHTML, like Gecko) Chrome/${detectChromiumMajor()}.0.0.0 Mobile Safari/537.36`;
 
   function normalizeHostname(d) {
@@ -54,7 +54,9 @@
         userAgent:  (typeof state.userAgent === "string" && state.userAgent.length > 0)
                       ? state.userAgent
                       : DEFAULT_UA,
-        saveData:   state.saveData !== false
+        saveData:   state.saveData !== false,
+        blockWebRTC: state.blockWebRTC === true,
+        disableAnimations: state.disableAnimations === true
       },
       "*"
     );
@@ -62,7 +64,8 @@
 
   function readAndSend() {
     chrome.storage.local.get(
-      ["isEnabled", "userAgent", "saveData", "forcedDomains", "excludedDomains"],
+      ["isEnabled", "userAgent", "saveData", "forcedDomains", "excludedDomains",
+       "blockWebRTC", "disableAnimations"],
       (res) => send(res)
     );
   }
@@ -76,9 +79,25 @@
       changes.userAgent ||
       changes.saveData ||
       changes.forcedDomains ||
-      changes.excludedDomains
+      changes.excludedDomains ||
+      changes.blockWebRTC ||
+      changes.disableAnimations
     ) {
       readAndSend();
     }
+  });
+
+  // Relay JS-level status from content.js to background
+  window.addEventListener("message", (e) => {
+    if (e.source !== window) return;
+    const d = e.data;
+    if (!d || d.__lite_mode_status__ !== true) return;
+    try {
+      chrome.runtime.sendMessage({
+        type: "REPORT_PAGE_STATUS",
+        enabled: d.enabled === true,
+        status: d.status || {}
+      }, () => { void chrome.runtime.lastError; });
+    } catch (_) {}
   });
 })();

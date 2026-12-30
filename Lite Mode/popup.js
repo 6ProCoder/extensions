@@ -30,6 +30,7 @@ const FACTORY_CATALOG = {
     { value: "Android",     label: "Android" }
   ],
   osVersions: [
+    { value: "Android 10", label: "Android 10 (Reduced UA)" },
     { value: "Android 15", label: "Android 15" },
     { value: "Android 16", label: "Android 16" },
     { value: "Android 14", label: "Android 14" },
@@ -44,6 +45,7 @@ const FACTORY_CATALOG = {
     { value: "", label: "None" }
   ],
   models: [
+    { value: "K", label: "K (Reduced UA)" },
     { value: "Pixel 9", label: "Pixel 9" },
     { value: "Pixel 9 Pro", label: "Pixel 9 Pro" },
     { value: "Pixel 10 Pro", label: "Pixel 10 Pro" },
@@ -113,16 +115,18 @@ const FACTORY_CATALOG = {
 
 const UA_PRESETS = {
   Android:
-    `Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Mobile Safari/537.36`,
+    `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Mobile Safari/537.36`,
   iPhone:
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
   Tablet:
-    "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Safari/537.36`,
   "Desktop PC":
     `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Safari/537.36`
 };
 
-const DEFAULT_UA = UA_PRESETS.Android;
+const DEFAULT_UA =
+  "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
+  `(KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Mobile Safari/537.36`;
 
 const STORAGE_KEYS = {
   isEnabled: "isEnabled",
@@ -141,7 +145,11 @@ const STORAGE_KEYS = {
   blockTelemetry: "blockTelemetry",
   blockIframes: "blockIframes",
   blockXHR: "blockXHR",
-  blockScripts: "blockScripts"
+  blockScripts: "blockScripts",
+  blockTrackers: "blockTrackers",
+  stripTrackingParams: "stripTrackingParams",
+  blockWebRTC: "blockWebRTC",
+  disableAnimations: "disableAnimations"
 };
 
 const BASE_EXCLUDED = new Set(["googleapis.com"]);
@@ -184,7 +192,15 @@ const blockTelemetryEl = document.getElementById("blockTelemetry");
 const blockIframesEl   = document.getElementById("blockIframes");
 const blockXHREl       = document.getElementById("blockXHR");
 const blockScriptsEl   = document.getElementById("blockScripts");
+const blockTrackersEl  = document.getElementById("blockTrackers");
+const stripTrackingParamsEl = document.getElementById("stripTrackingParams");
+const blockWebRTCEl    = document.getElementById("blockWebRTC");
+const disableAnimationsEl = document.getElementById("disableAnimations");
 const netBlockBadge    = document.getElementById("netBlockBadge");
+const liveActivityBadge   = document.getElementById("liveActivityBadge");
+const liveBlocksList      = document.getElementById("liveBlocksList");
+const allTabsBlocksList   = document.getElementById("allTabsBlocksList");
+const pageProtectionsList = document.getElementById("pageProtectionsList");
 
 const chipRefs = {
   prefix:  document.getElementById("chipPrefix"),
@@ -254,7 +270,11 @@ function updateNetBlockBadge() {
     blockTelemetryEl.checked,
     blockIframesEl.checked,
     blockXHREl.checked,
-    blockScriptsEl.checked
+    blockScriptsEl.checked,
+    blockTrackersEl.checked,
+    stripTrackingParamsEl.checked,
+    blockWebRTCEl.checked,
+    disableAnimationsEl.checked
   ].filter(Boolean).length;
   if (netBlockBadge) netBlockBadge.textContent = String(count);
 }
@@ -427,7 +447,8 @@ function parseUA(ua) {
   for (const seg of innerSegs) {
     if (seg === out.os || seg === out.osVer) continue;
     if (/^Build\//i.test(seg)) { out.build = seg; continue; }
-    if (seg === "K" || seg === "Mobile") { out.build = seg; continue; }
+    if (seg === "Mobile") { out.build = seg; continue; }
+    if (seg === "K") { out.model = "K"; continue; }
     if (/^rv:/.test(seg)) { out.build = seg; continue; }
     if (/^U(;.*)?$/.test(seg)) { out.build = seg; continue; }
     if (!out.model && !isOperaMini) { out.model = seg; continue; }
@@ -775,6 +796,10 @@ async function loadState() {
     STORAGE_KEYS.blockIframes,
     STORAGE_KEYS.blockXHR,
     STORAGE_KEYS.blockScripts,
+    STORAGE_KEYS.blockTrackers,
+    STORAGE_KEYS.stripTrackingParams,
+    STORAGE_KEYS.blockWebRTC,
+    STORAGE_KEYS.disableAnimations,
     "blockMedia"
   ]);
 
@@ -791,6 +816,10 @@ async function loadState() {
   blockIframesEl.checked   = res.blockIframes === true;
   blockXHREl.checked       = res.blockXHR === true;
   blockScriptsEl.checked   = res.blockScripts === true;
+  blockTrackersEl.checked  = res.blockTrackers === true;
+  stripTrackingParamsEl.checked = res.stripTrackingParams === true;
+  blockWebRTCEl.checked    = res.blockWebRTC === true;
+  disableAnimationsEl.checked = res.disableAnimations === true;
 
   excludedDomains = Array.isArray(res.excludedDomains) ? res.excludedDomains.slice() : [];
   forcedDomains   = Array.isArray(res.forcedDomains)   ? res.forcedDomains.slice()   : [];
@@ -834,7 +863,11 @@ async function saveAndApply() {
     [STORAGE_KEYS.blockTelemetry]: blockTelemetryEl.checked === true,
     [STORAGE_KEYS.blockIframes]:   blockIframesEl.checked === true,
     [STORAGE_KEYS.blockXHR]:       blockXHREl.checked === true,
-    [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true
+    [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true,
+    [STORAGE_KEYS.blockTrackers]:  blockTrackersEl.checked === true,
+    [STORAGE_KEYS.stripTrackingParams]: stripTrackingParamsEl.checked === true,
+    [STORAGE_KEYS.blockWebRTC]:    blockWebRTCEl.checked === true,
+    [STORAGE_KEYS.disableAnimations]: disableAnimationsEl.checked === true
   };
   try { await chrome.storage.local.remove("blockMedia"); } catch (_) {}
 
@@ -868,7 +901,11 @@ function buildExportPayload() {
     blockTelemetry: blockTelemetryEl.checked === true,
     blockIframes:   blockIframesEl.checked === true,
     blockXHR:       blockXHREl.checked === true,
-    blockScripts:   blockScriptsEl.checked === true
+    blockScripts:   blockScriptsEl.checked === true,
+    blockTrackers:  blockTrackersEl.checked === true,
+    stripTrackingParams: stripTrackingParamsEl.checked === true,
+    blockWebRTC:    blockWebRTCEl.checked === true,
+    disableAnimations: disableAnimationsEl.checked === true
   };
 }
 
@@ -956,6 +993,10 @@ async function handleImportFile(file) {
     if (typeof parsed.blockIframes === "boolean") blockIframesEl.checked = parsed.blockIframes;
     if (typeof parsed.blockXHR === "boolean") blockXHREl.checked = parsed.blockXHR;
     if (typeof parsed.blockScripts === "boolean") blockScriptsEl.checked = parsed.blockScripts;
+    if (typeof parsed.blockTrackers === "boolean") blockTrackersEl.checked = parsed.blockTrackers;
+    if (typeof parsed.stripTrackingParams === "boolean") stripTrackingParamsEl.checked = parsed.stripTrackingParams;
+    if (typeof parsed.blockWebRTC === "boolean") blockWebRTCEl.checked = parsed.blockWebRTC;
+    if (typeof parsed.disableAnimations === "boolean") disableAnimationsEl.checked = parsed.disableAnimations;
     if (parsed.blockMedia === true) {
       blockImagesEl.checked = blockVideosEl.checked = blockFontsEl.checked = true;
     }
@@ -978,7 +1019,11 @@ async function handleImportFile(file) {
       [STORAGE_KEYS.blockTelemetry]: blockTelemetryEl.checked === true,
       [STORAGE_KEYS.blockIframes]:   blockIframesEl.checked === true,
       [STORAGE_KEYS.blockXHR]:       blockXHREl.checked === true,
-      [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true
+      [STORAGE_KEYS.blockScripts]:   blockScriptsEl.checked === true,
+      [STORAGE_KEYS.blockTrackers]:  blockTrackersEl.checked === true,
+      [STORAGE_KEYS.stripTrackingParams]: stripTrackingParamsEl.checked === true,
+      [STORAGE_KEYS.blockWebRTC]:    blockWebRTCEl.checked === true,
+      [STORAGE_KEYS.disableAnimations]: disableAnimationsEl.checked === true
     });
 
     syncBuilderFromUA(uaInput.value);
@@ -1018,13 +1063,19 @@ async function handleReset() {
       [STORAGE_KEYS.blockTelemetry]: false,
       [STORAGE_KEYS.blockIframes]: false,
       [STORAGE_KEYS.blockXHR]: false,
-      [STORAGE_KEYS.blockScripts]: false
+      [STORAGE_KEYS.blockScripts]: false,
+      [STORAGE_KEYS.blockTrackers]: false,
+      [STORAGE_KEYS.stripTrackingParams]: false,
+      [STORAGE_KEYS.blockWebRTC]: false,
+      [STORAGE_KEYS.disableAnimations]: false
     });
 
     toggleEl.checked     = true;
     saveDataEl.checked   = true;
     blockImagesEl.checked = blockVideosEl.checked = blockFontsEl.checked = blockStylesEl.checked = false;
     block3rdPartyEl.checked = blockTelemetryEl.checked = blockIframesEl.checked = blockXHREl.checked = blockScriptsEl.checked = false;
+    blockTrackersEl.checked = stripTrackingParamsEl.checked = false;
+    blockWebRTCEl.checked = disableAnimationsEl.checked = false;
     uaInput.value        = DEFAULT_UA;
 
     syncBuilderFromUA(DEFAULT_UA);
@@ -1054,7 +1105,11 @@ function attachLiveWrites() {
     ["blockTelemetry", "blockTelemetry"],
     ["blockIframes", "blockIframes"],
     ["blockXHR", "blockXHR"],
-    ["blockScripts", "blockScripts"]
+    ["blockScripts", "blockScripts"],
+    ["blockTrackers", "blockTrackers"],
+    ["stripTrackingParams", "stripTrackingParams"],
+    ["blockWebRTC", "blockWebRTC"],
+    ["disableAnimations", "disableAnimations"]
   ].forEach(([id, key]) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -1132,12 +1187,229 @@ forceBtn.addEventListener("click", toggleForce);
   el.addEventListener("change", () => updateMediaBadge());
 });
 
-[block3rdPartyEl, blockTelemetryEl, blockIframesEl, blockXHREl, blockScriptsEl].forEach((el) => {
+[block3rdPartyEl, blockTelemetryEl, blockIframesEl, blockXHREl, blockScriptsEl, blockTrackersEl, stripTrackingParamsEl, blockWebRTCEl, disableAnimationsEl].forEach((el) => {
   el.addEventListener("change", () => updateNetBlockBadge());
 });
+
+// -----------------------------------------------------------------
+// Live blocks panel (current tab)
+// -----------------------------------------------------------------
+const RULE_NAMES = {
+  1002: "Block Media (Images/Videos/Fonts/Styles)",
+  5001: "Block 3rd-Party Requests",
+  5002: "Block WebSockets / Beacon",
+  5102: "Block /api/stats/",
+  5202: "Block csi_204",
+  5302: "Block log_event",
+  5003: "Block Iframes",
+  5004: "Block XHR / Fetch",
+  5005: "Block JavaScript",
+  5006: "Block Analytics & Trackers"
+};
+
+let activeTabId = null;
+const expandedTabs = new Set(); // tabIds που είναι ανοιχτά
+
+function renderLiveBlocks(total, rules) {
+  if (!liveBlocksList) return;
+  window.__currentTabTotal = total || 0;
+  liveBlocksList.textContent = "";
+  if (!rules || rules.length === 0) return;
+
+  rules.sort((a, b) => b.count - a.count);
+  for (const r of rules) {
+    const row = document.createElement("div");
+    row.className = "live-block-row";
+
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = RULE_NAMES[r.ruleId] || `Rule #${r.ruleId}`;
+
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = String(r.count);
+
+    row.appendChild(name);
+    row.appendChild(count);
+    liveBlocksList.appendChild(row);
+  }
+}
+
+async function refreshLiveBlocks() {
+  try {
+    if (typeof activeTabId === "number") {
+      const resp = await chrome.runtime.sendMessage({ type: "GET_TAB_BLOCKS", tabId: activeTabId });
+      if (resp && resp.ok) {
+        renderLiveBlocks(resp.total || 0, resp.rules || []);
+      }
+    }
+  } catch (_) {}
+}
+
+function renderPageProtections(enabled, status) {
+  if (!pageProtectionsList) return;
+  pageProtectionsList.textContent = "";
+
+  const items = [
+    { key: "webrtc", label: "WebRTC blocked (Anti-IP Leak)" },
+    { key: "animations", label: "CSS Animations killed" },
+    { key: "dom", label: "DOM lite (prefetch/lazy/autoplay)" }
+  ];
+
+  let activeCount = 0;
+  for (const it of items) {
+    const on = status && status[it.key] === true;
+    if (on) activeCount++;
+
+    const row = document.createElement("div");
+    row.className = "protection-row";
+
+    const name = document.createElement("span");
+    name.className = "name";
+    name.textContent = it.label;
+
+    const state = document.createElement("span");
+    state.className = "state " + (on ? "on" : "off");
+    state.textContent = on ? "ON" : "OFF";
+
+    row.appendChild(name);
+    row.appendChild(state);
+    pageProtectionsList.appendChild(row);
+  }
+
+  // Store count for unified badge (see updateLiveActivityBadge)
+  window.__pageProtectionsCount = activeCount;
+}
+
+async function refreshPageProtections() {
+  try {
+    if (typeof activeTabId !== "number") return;
+    const resp = await chrome.runtime.sendMessage({ type: "GET_TAB_STATUS", tabId: activeTabId });
+    if (resp && resp.ok) {
+      renderPageProtections(resp.enabled === true, resp.status || {});
+    }
+  } catch (_) {}
+}
+
+function renderAllTabsBlocks(grandTotal, tabs) {
+  window.__allTabsTotal = grandTotal || 0;
+  if (!allTabsBlocksList) return;
+  allTabsBlocksList.textContent = "";
+
+  if (!tabs || tabs.length === 0) return;
+
+  // Grand total header
+  const totalRow = document.createElement("div");
+  totalRow.className = "all-tabs-total";
+  const totalLabel = document.createElement("span");
+  totalLabel.textContent = "Total across all tabs";
+  const totalCount = document.createElement("span");
+  totalCount.className = "count";
+  totalCount.textContent = String(grandTotal || 0);
+  totalRow.appendChild(totalLabel);
+  totalRow.appendChild(totalCount);
+  allTabsBlocksList.appendChild(totalRow);
+
+  for (const tab of tabs) {
+    const tabEl = document.createElement("div");
+    tabEl.className = "all-tabs-tab";
+    tabEl.dataset.tabId = String(tab.tabId);
+
+    const header = document.createElement("div");
+    header.className = "tab-header";
+
+    const host = document.createElement("span");
+    host.className = "tab-host";
+    host.textContent = tab.host || tab.title || `Tab #${tab.tabId}`;
+    host.title = tab.url || "";
+
+    const count = document.createElement("span");
+    count.className = "tab-count";
+    count.textContent = String(tab.total);
+
+    header.appendChild(host);
+    header.appendChild(count);
+    tabEl.appendChild(header);
+
+    // Rules (expand state preserved via expandedTabs Set)
+    const rulesWrap = document.createElement("div");
+    rulesWrap.className = "tab-rules";
+    rulesWrap.hidden = !expandedTabs.has(tab.tabId);
+
+    const sortedRules = (tab.rules || []).slice().sort((a, b) => b.count - a.count);
+    for (const r of sortedRules) {
+      const ruleRow = document.createElement("div");
+      ruleRow.className = "tab-rule";
+
+      const rn = document.createElement("span");
+      rn.className = "rule-name";
+      rn.textContent = RULE_NAMES[r.ruleId] || `Rule #${r.ruleId}`;
+
+      const rc = document.createElement("span");
+      rc.className = "rule-count";
+      rc.textContent = String(r.count);
+
+      ruleRow.appendChild(rn);
+      ruleRow.appendChild(rc);
+      rulesWrap.appendChild(ruleRow);
+    }
+
+    tabEl.appendChild(rulesWrap);
+
+    header.addEventListener("click", (e) => {
+      // Don't toggle if user is selecting text
+      if (e && window.getSelection && window.getSelection().toString().length > 0) return;
+      const isOpen = expandedTabs.has(tab.tabId);
+      if (isOpen) expandedTabs.delete(tab.tabId);
+      else expandedTabs.add(tab.tabId);
+      rulesWrap.hidden = !expandedTabs.has(tab.tabId);
+    });
+
+    allTabsBlocksList.appendChild(tabEl);
+  }
+}
+
+async function refreshAllTabsBlocks() {
+  try {
+    const resp = await chrome.runtime.sendMessage({ type: "GET_ALL_TAB_BLOCKS" });
+    if (resp && resp.ok) {
+      renderAllTabsBlocks(resp.grandTotal || 0, resp.tabs || []);
+    }
+  } catch (_) {}
+}
+
+function updateLiveActivityBadge() {
+  if (!liveActivityBadge) return;
+  const pageCount = typeof window.__pageProtectionsCount === "number" ? window.__pageProtectionsCount : 0;
+  const allTotal  = typeof window.__allTabsTotal === "number" ? window.__allTabsTotal : 0;
+  const sum = pageCount + allTotal;
+  liveActivityBadge.textContent = String(sum);
+}
+
+async function setupLiveBlocks() {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+    const tab = tabs && tabs[0];
+    if (tab && typeof tab.id === "number") {
+      activeTabId = tab.id;
+    }
+  } catch (_) {}
+  await Promise.all([refreshLiveBlocks(), refreshAllTabsBlocks(), refreshPageProtections()]);
+  updateLiveActivityBadge();
+  setInterval(() => {
+    // Don't re-render while user is selecting text
+    const sel = window.getSelection && window.getSelection();
+    if (sel && sel.toString().length > 0) return;
+    refreshLiveBlocks();
+    refreshAllTabsBlocks();
+    refreshPageProtections();
+    updateLiveActivityBadge();
+  }, 1500);
+}
 
 // Init
 (async () => {
   await loadState();
   attachLiveWrites();
+  await setupLiveBlocks();
 })();

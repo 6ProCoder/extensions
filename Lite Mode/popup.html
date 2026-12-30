@@ -496,6 +496,191 @@
       text-transform: uppercase;
       letter-spacing: 0.3px;
     }
+
+    .live-blocks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .live-blocks-list:empty::after {
+      content: "(no blocks on this page yet)";
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .live-block-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 11.5px;
+    }
+    .live-block-row .name {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .live-block-row .count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      padding: 2px 8px;
+      background: rgba(34,197,94,0.2);
+      color: #22c55e;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .protections-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .protections-list:empty::after {
+      content: "(no protections active on this page)";
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .protection-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .protection-row .name {
+      color: var(--text);
+      font-weight: 600;
+    }
+    .protection-row .state {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+    }
+    .protection-row .state.on {
+      background: rgba(34,197,94,0.2);
+      color: #22c55e;
+    }
+    .protection-row .state.off {
+      background: rgba(107,114,128,0.2);
+      color: #9ca3af;
+    }
+
+    .all-tabs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .all-tabs-list:empty::after {
+      content: "(no blocks on any tab yet)";
+      font-size: 11px;
+      color: var(--muted);
+      font-style: italic;
+    }
+    .all-tabs-total {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .all-tabs-total .count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 32px;
+      padding: 2px 10px;
+      background: rgba(79,140,255,0.2);
+      color: #4f8cff;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .all-tabs-tab {
+      padding: 8px 10px;
+      background: var(--builder-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 11.5px;
+    }
+    .all-tabs-tab .tab-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .all-tabs-tab .tab-host {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+    }
+    .all-tabs-tab .tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      padding: 2px 8px;
+      background: rgba(34,197,94,0.2);
+      color: #22c55e;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .all-tabs-tab .tab-rules {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    .all-tabs-tab .tab-rule {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
+    .all-tabs-tab .tab-rules {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .all-tabs-tab .tab-rule .rule-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .all-tabs-tab .tab-rule .rule-count {
+      color: #22c55e;
+      font-weight: 700;
+      margin-left: 6px;
+    }
+    .all-tabs-tab .tab-rules[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -507,8 +692,8 @@
   <!-- Master toggle -->
   <div class="row">
     <div class="label-wrap">
-      <span class="title">Ultra-Lite Mode</span>
-      <span class="sub">Mobile UA + Save-Data</span>
+      <span class="title">Lite Mode — Master Switch</span>
+      <span class="sub">Global Extension Power (ON / OFF)</span>
     </div>
     <label class="switch">
       <input type="checkbox" id="toggle" />
@@ -525,6 +710,25 @@
   </button>
   <div class="current-host" id="currentHost">—</div>
 
+  <!-- ================== LIVE ACTIVITY (UNIFIED) ================== -->
+  <details class="collapsible" id="liveActivitySection">
+    <summary>
+      <span>📊 Live Activity</span>
+      <span class="summary-badge" id="liveActivityBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+
+      <div class="label-small">🛡️ Page protections (this tab)</div>
+      <div id="pageProtectionsList" class="protections-list"></div>
+
+      <div class="label-small" style="margin-top:10px;">📊 Live Blocks (this tab)</div>
+      <div id="liveBlocksList" class="live-blocks-list"></div>
+
+      <div class="label-small" style="margin-top:10px;">🌐 Live Blocks (all tabs)</div>
+      <div id="allTabsBlocksList" class="all-tabs-list"></div>
+
+    </div>
+  </details>
   <!-- ================== SITE LISTS (COLLAPSIBLE) ================== -->
   <details class="collapsible" id="sitesSection">
     <summary>
@@ -557,20 +761,6 @@
 
       <div class="label-small">Final User-Agent (editable)</div>
       <textarea id="uaInput" rows="3" placeholder="Final User-Agent string..."></textarea>
-    </div>
-  </details>
-
-  <!-- ================== SAVED PROFILES (COLLAPSIBLE) ================== -->
-  <details class="collapsible" id="savedSection">
-    <summary>
-      <span>⭐ Saved Profiles</span>
-      <span class="summary-badge" id="savedBadge">0</span>
-    </summary>
-    <div class="collapsible-inner">
-      <div id="savedChips" class="saved-chips"></div>
-      <div class="io-row" style="grid-template-columns: 1fr; margin-top: 8px;">
-        <button type="button" class="io-btn" id="saveProfileBtn">⭐ Save Current Profile</button>
-      </div>
     </div>
   </details>
 
@@ -645,6 +835,20 @@
     </div>
   </details>
 
+  <!-- ================== SAVED PROFILES (COLLAPSIBLE) ================== -->
+  <details class="collapsible" id="savedSection">
+    <summary>
+      <span>⭐ Saved Profiles</span>
+      <span class="summary-badge" id="savedBadge">0</span>
+    </summary>
+    <div class="collapsible-inner">
+      <div id="savedChips" class="saved-chips"></div>
+      <div class="io-row" style="grid-template-columns: 1fr; margin-top: 8px;">
+        <button type="button" class="io-btn" id="saveProfileBtn">⭐ Save Current Profile</button>
+      </div>
+    </div>
+  </details>
+
   <!-- ================== MEDIA BLOCKING (COLLAPSIBLE) ================== -->
   <details class="collapsible" id="mediaSection">
     <summary>
@@ -693,7 +897,31 @@
     </summary>
     <div class="collapsible-inner">
 
-      <!-- 5001: Block 3rd-Party -->
+      <!-- 5006: Block Analytics & Trackers -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🎯</span> Block Analytics &amp; Trackers
+            <span style="font-size:9px;background:rgba(34,197,94,0.2);color:#22c55e;padding:1px 6px;border-radius:4px;font-weight:700;">SAFE</span>
+          </div>
+          <div class="media-hint">Google Analytics, Meta Pixel, DoubleClick, Hotjar, etc.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockTrackers"><span class="slider"></span></label>
+      </div>
+
+      <!-- 1003: Strip Tracking URL Params -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🔗</span> Strip Tracking URL Params
+            <span style="font-size:9px;background:rgba(34,197,94,0.2);color:#22c55e;padding:1px 6px;border-radius:4px;font-weight:700;">ZERO-BREAK</span>
+          </div>
+          <div class="media-hint">Removes utm_*, fbclid, gclid, msclkid, mc_cid...</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="stripTrackingParams"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5003: Block Iframes -->
       <div class="media-item" style="margin-bottom:8px;">
         <div class="media-text">
           <div class="media-label">
@@ -742,7 +970,7 @@
       </div>
 
       <!-- 5005: Block JavaScript -->
-      <div class="media-item">
+      <div class="media-item" style="margin-bottom:8px;">
         <div class="media-text">
           <div class="media-label">
             <span class="media-icon">🚫</span> Block JavaScript
@@ -753,14 +981,38 @@
         <label class="switch"><input type="checkbox" id="blockScripts"><span class="slider"></span></label>
       </div>
 
+      <!-- 5007: Disable WebRTC (Anti-IP Leak) -->
+      <div class="media-item" style="margin-bottom:8px;">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">📞</span> Disable WebRTC (Anti-IP Leak)
+            <span style="font-size:9px;background:rgba(239,68,68,0.2);color:#ef4444;padding:1px 6px;border-radius:4px;font-weight:700;">BREAKS CALLS</span>
+          </div>
+          <div class="media-hint">Blocks RTCPeerConnection. Breaks Meet/Discord/Zoom.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="blockWebRTC"><span class="slider"></span></label>
+      </div>
+
+      <!-- 5008: Kill CSS Animations -->
+      <div class="media-item">
+        <div class="media-text">
+          <div class="media-label">
+            <span class="media-icon">🎞️</span> Kill CSS Animations
+            <span style="font-size:9px;background:rgba(34,197,94,0.2);color:#22c55e;padding:1px 6px;border-radius:4px;font-weight:700;">ZERO-BREAK</span>
+          </div>
+          <div class="media-hint">Neutralizes transitions/animations without breaking JS events.</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="disableAnimations"><span class="slider"></span></label>
+      </div>
+
     </div>
   </details>
 
-  <!-- Save-Data -->
+  <!-- Save-Data (independent toggle) -->
   <div class="row">
     <div class="label-wrap">
       <span class="title">Send Save-Data: ON</span>
-      <span class="sub">Asks servers for lighter assets</span>
+      <span class="sub">Asks servers for lighter assets (independent of Ultra-Lite Mode)</span>
     </div>
     <label class="switch">
       <input type="checkbox" id="saveData" />

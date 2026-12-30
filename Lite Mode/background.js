@@ -17,7 +17,7 @@ function detectChromiumMajor() {
 
 const HOST_MAJOR = detectChromiumMajor();
 const DEFAULT_UA =
-  "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
+  "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 " +
   `(KHTML, like Gecko) Chrome/${HOST_MAJOR}.0.0.0 Mobile Safari/537.36`;
 
 // Existing rule IDs
@@ -32,6 +32,7 @@ const RID_BLOCK_TELEMETRY = 5002;  // WebSocket, ping, beacon, stats endpoints
 const RID_BLOCK_IFRAMES   = 5003;  // Sub-frames
 const RID_BLOCK_XHR       = 5004;  // XHR / fetch
 const RID_BLOCK_SCRIPTS   = 5005;  // All JS
+const RID_TRACKERS        = 5006;  // Analytics & trackers
 
 const ALL_LITE_BLOCK_RIDS = [
   RID_BLOCK_3RD_PARTY,
@@ -44,9 +45,58 @@ const ALL_LITE_BLOCK_RIDS = [
 // Essential media domains that must NEVER be blocked by 3rd-party rule
 // when the initiator is youtube.com / youtube-nocookie.com
 const YOUTUBE_MEDIA_DOMAINS = [];
-
 const BASE_EXCLUDED_DOMAINS = ["googleapis.com"];
 const MEDIA_ALLOWED_DOMAINS = ["googlevideo.com", "ytimg.com"];
+
+// -----------------------------------------------------------------
+// Live blocked counter (per tab)
+// -----------------------------------------------------------------
+const blockedCounts = new Map(); // tabId -> number
+const blockedByRule = new Map(); // tabId -> Map(ruleId -> count)
+const pageStatus    = new Map(); // tabId -> { enabled, status: { webrtc, animations, dom } }
+
+function ensureRuleMap(tabId) {
+  let m = blockedByRule.get(tabId);
+  if (!m) { m = new Map(); blockedByRule.set(tabId, m); }
+  return m;
+}
+
+function recordBlock(tabId, ruleId) {
+  const next = (blockedCounts.get(tabId) || 0) + 1;
+  blockedCounts.set(tabId, next);
+  const rm = ensureRuleMap(tabId);
+  rm.set(ruleId, (rm.get(ruleId) || 0) + 1);
+  updateTabBlockedBadge(tabId, next);
+}
+
+function clearTabBlocks(tabId) {
+  blockedCounts.set(tabId, 0);
+  blockedByRule.delete(tabId);
+}
+
+function updateTabBlockedBadge(tabId, count) {
+  try {
+    if (typeof tabId !== "number" || tabId < 0) return;
+    if (count > 0) {
+      chrome.action.setBadgeText({ tabId, text: String(count) });
+      chrome.action.setBadgeBackgroundColor({ tabId, color: "#16a34a" });
+    } else {
+      chrome.action.setBadgeText({ tabId, text: "" });
+    }
+  } catch (_) {}
+}
+
+function clearAllTabBlockedBadges() {
+  try {
+    blockedCounts.forEach((_count, tabId) => {
+      try {
+        chrome.action.setBadgeText({ tabId, text: "OFF" });
+        chrome.action.setBadgeBackgroundColor({ tabId, color: "#6b7280" });
+      } catch (_) {}
+    });
+  } catch (_) {}
+  blockedCounts.clear();
+}
 
 // -----------------------------------------------------------------
 // Client hints
@@ -107,8 +157,8 @@ function clientHintHeaders(ua) {
 async function updateBadge(isEnabled) {
   try {
     if (isEnabled) {
-      await chrome.action.setBadgeText({ text: "ON" });
-      await chrome.action.setBadgeBackgroundColor({ color: "#22c55e" });
+      // Enabled: no global text — per-tab counter will show numbers
+      await chrome.action.setBadgeText({ text: "" });
     } else {
       await chrome.action.setBadgeText({ text: "OFF" });
       await chrome.action.setBadgeBackgroundColor({ color: "#6b7280" });
@@ -136,7 +186,9 @@ async function readState() {
     "blockTelemetry",
     "blockIframes",
     "blockXHR",
-    "blockScripts"
+    "blockScripts",
+    "blockTrackers",
+    "stripTrackingParams"
   ]);
 
   const legacyBlockMedia = res.blockMedia === true;
@@ -176,7 +228,9 @@ async function readState() {
     blockTelemetry: res.blockTelemetry === true,
     blockIframes: res.blockIframes === true,
     blockXHR: res.blockXHR === true,
-    blockScripts: res.blockScripts === true
+    blockScripts: res.blockScripts === true,
+    blockTrackers: res.blockTrackers === true,
+    stripTrackingParams: res.stripTrackingParams === true
   };
 }
 
@@ -300,6 +354,39 @@ function buildLiteBlockRules(state) {
     });
   }
 
+  // 5006 — Block Analytics & Trackers
+  if (state.blockTrackers) {
+    rules.push({
+      id: RID_TRACKERS,
+      priority: 10,
+      action: { type: "block" },
+      condition: {
+        requestDomains: [
+          "google-analytics.com",
+          "googletagmanager.com",
+          "connect.facebook.net",
+          "doubleclick.net",
+          "googlesyndication.com",
+          "hotjar.com",
+          "scorecardresearch.com",
+          "clarity.ms",
+          "segment.io",
+          "mixpanel.com",
+          "amplitude.com",
+          "criteo.com",
+          "taboola.com",
+          "outbrain.com",
+          "analytics.tiktok.com"
+        ],
+        excludedRequestDomains: state.excludedDomains.map(normalizeHostname).filter(Boolean),
+        resourceTypes: [
+          "main_frame", "sub_frame", "stylesheet", "script",
+          "xmlhttprequest", "image", "media", "font", "other"
+        ]
+      }
+    });
+  }
+
   return rules;
 }
 
@@ -309,7 +396,8 @@ function collectLiteBlockRuleIds() {
     RID_BLOCK_TELEMETRY, RID_BLOCK_TELEMETRY + 100, RID_BLOCK_TELEMETRY + 200, RID_BLOCK_TELEMETRY + 300,
     RID_BLOCK_IFRAMES,
     RID_BLOCK_XHR,
-    RID_BLOCK_SCRIPTS
+    RID_BLOCK_SCRIPTS,
+    RID_TRACKERS
   ];
 }
 
@@ -328,6 +416,7 @@ async function applyState() {
       .map((r) => r.id)
       .filter((id) =>
         id === RID_HEADERS ||
+        id === RID_HEADERS + 50 ||
         id === RID_BLOCK ||
         id === RID_REDIRECT ||
         id === RID_FORCE_HEADERS ||
@@ -366,9 +455,6 @@ async function applyState() {
         { header: "User-Agent", operation: "set", value: state.userAgent },
         ...clientHintHeaders(state.userAgent)
       ];
-      if (state.saveData) {
-        requestHeaders.push({ header: "Save-Data", operation: "set", value: "on" });
-      }
       addRules.push({
         id: RID_HEADERS,
         priority: 1,
@@ -382,6 +468,7 @@ async function applyState() {
           ]
         }
       });
+
 
       // Media blocking
       const mediaTypes = [];
@@ -411,7 +498,52 @@ async function applyState() {
       const liteBlockRules = buildLiteBlockRules(state);
       addRules.push(...liteBlockRules);
     }
+    // -------- STRIP TRACKING PARAMS (RID_REDIRECT) --------
+    if (state.stripTrackingParams) {
+      addRules.push({
+        id: RID_REDIRECT,
+        priority: 10,
+        action: {
+          type: "redirect",
+          redirect: {
+            transform: {
+              queryTransform: {
+                removeParams: [
+                  "utm_source", "utm_medium", "utm_campaign",
+                  "utm_term", "utm_content",
+                  "fbclid", "gclid", "dclid", "msclkid",
+                  "mc_cid", "mc_eid"
+                ]
+              }
+            }
+          }
+        },
+        condition: {
+          urlFilter: "*",
+          resourceTypes: ["main_frame"]
+        }
+      });
+    }
 
+    // -------- SAVE-DATA (independent of Ultra-Lite Mode) --------
+    if (state.saveData) {
+      const requestHeaders = [
+        { header: "Save-Data", operation: "set", value: "on" }
+      ];
+      addRules.push({
+        id: RID_HEADERS + 50, // new rule id
+        priority: 5,
+        action: { type: "modifyHeaders", requestHeaders },
+        condition: {
+          urlFilter: "*",
+          excludedRequestDomains,
+          resourceTypes: [
+            "main_frame", "sub_frame", "stylesheet", "script",
+            "xmlhttprequest", "media", "other"
+          ]
+        }
+      });
+    }
     await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds, addRules });
     await updateBadge(state.isEnabled);
   } catch (_err) {}
@@ -423,6 +555,72 @@ async function applyState() {
 chrome.runtime.onInstalled.addListener(() => { applyState(); });
 chrome.runtime.onStartup.addListener(()  => { applyState(); });
 
+// Live blocked counter — requires declarativeNetRequestFeedback (unpacked only)
+// Wrap in a function so it can be re-registered if API isn't ready at top-level
+function installBlockedCounterListener() {
+  try {
+    if (!chrome.declarativeNetRequest ||
+        !chrome.declarativeNetRequest.onRuleMatchedDebug) {
+      return false;
+    }
+    // IDs of rules that use action.type = "block"
+    const BLOCK_RULE_IDS = new Set([
+      RID_BLOCK,                   // 1002 — media block
+      RID_BLOCK_3RD_PARTY,         // 5001
+      RID_BLOCK_TELEMETRY,         // 5002
+      RID_BLOCK_TELEMETRY + 100,   // 5102
+      RID_BLOCK_TELEMETRY + 200,   // 5202
+      RID_BLOCK_TELEMETRY + 300,   // 5302
+      RID_BLOCK_IFRAMES,           // 5003
+      RID_BLOCK_XHR,               // 5004
+      RID_BLOCK_SCRIPTS,           // 5005
+      RID_TRACKERS                 // 5006
+    ]);
+
+    chrome.declarativeNetRequest.onRuleMatchedDebug.addListener((info) => {
+      try {
+        const rule = info && info.rule;
+        const req  = info && info.request;
+        if (!rule || !req) return;
+        if (!BLOCK_RULE_IDS.has(rule.ruleId)) return;
+        const tabId = req.tabId;
+        if (typeof tabId !== "number" || tabId < 0) return;
+
+        recordBlock(tabId, rule.ruleId);
+      } catch (_) {}
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// Try immediately
+if (!installBlockedCounterListener()) {
+  // Retry shortly after startup (in case API not yet ready)
+  setTimeout(() => { installBlockedCounterListener(); }, 500);
+  setTimeout(() => { installBlockedCounterListener(); }, 2000);
+}
+
+// Reset counter when a tab starts loading a new page
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  if (!changeInfo || changeInfo.status !== "loading") return;
+  clearTabBlocks(tabId);
+  pageStatus.delete(tabId);
+  try {
+    const url = (tab && tab.url) || "";
+    if (!/^https?:\/\//i.test(url)) return;
+    chrome.action.setBadgeText({ tabId, text: "" });
+  } catch (_) {}
+});
+
+// Clean up when a tab closes
+chrome.tabs.onRemoved.addListener((tabId) => {
+  blockedCounts.delete(tabId);
+  blockedByRule.delete(tabId);
+  pageStatus.delete(tabId);
+});
+
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   const keys = [
@@ -430,10 +628,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
     "blockImages", "blockVideos", "blockFonts", "blockStyles",
     "excludedDomains", "forcedDomains",
     // 🆕
-    "block3rdParty", "blockTelemetry", "blockIframes", "blockXHR", "blockScripts"
+    "block3rdParty", "blockTelemetry", "blockIframes", "blockXHR", "blockScripts",
+    "blockTrackers", "stripTrackingParams"
   ];
   if (keys.some((k) => k in changes)) {
     applyState();
+  }
+  if (changes.isEnabled && changes.isEnabled.newValue === false) {
+    clearAllTabBlockedBadges();
   }
 });
 
@@ -444,6 +646,111 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     applyState()
       .then(() => sendResponse({ ok: true }))
       .catch((e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+
+  if (msg.type === "REPORT_PAGE_STATUS") {
+    try {
+      const tabId = _sender && _sender.tab && _sender.tab.id;
+      if (typeof tabId === "number" && tabId >= 0) {
+        // Only accept from top frame (main frame) to avoid sub-frame noise
+        const frameId = (_sender && typeof _sender.frameId === "number") ? _sender.frameId : 0;
+        if (frameId === 0) {
+          pageStatus.set(tabId, {
+            enabled: msg.enabled === true,
+            status: msg.status || {}
+          });
+        }
+      }
+      sendResponse({ ok: true });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e) });
+    }
+    return true;
+  }
+
+  if (msg.type === "GET_TAB_STATUS") {
+    try {
+      const tabId = msg.tabId;
+      const entry = pageStatus.get(tabId) || { enabled: false, status: {} };
+      sendResponse({ ok: true, ...entry });
+    } catch (e) {
+      sendResponse({ ok: false, error: String(e) });
+    }
+    return true;
+  }
+
+  if (msg.type === "GET_TAB_BLOCKS") {
+    (async () => {
+      try {
+        const tabId = msg.tabId;
+        const total = blockedCounts.get(tabId) || 0;
+        const rm = blockedByRule.get(tabId);
+        const rules = [];
+        if (rm) {
+          rm.forEach((count, ruleId) => rules.push({ ruleId, count }));
+        }
+        sendResponse({ ok: true, total, rules });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === "GET_ALL_TAB_BLOCKS") {
+    (async () => {
+      try {
+        const tabs = [];
+        const tabIds = Array.from(blockedCounts.keys());
+
+        // Fetch tab URLs for all tracked tabs
+        const tabMeta = new Map();
+        try {
+          const allTabs = await chrome.tabs.query({});
+          for (const t of allTabs) {
+            if (t && typeof t.id === "number") {
+              tabMeta.set(t.id, { url: t.url || "", title: t.title || "" });
+            }
+          }
+        } catch (_) {}
+
+        let grandTotal = 0;
+        for (const tabId of tabIds) {
+          const total = blockedCounts.get(tabId) || 0;
+          if (total <= 0) continue;
+          grandTotal += total;
+
+          const rm = blockedByRule.get(tabId);
+          const rules = [];
+          if (rm) {
+            rm.forEach((count, ruleId) => rules.push({ ruleId, count }));
+          }
+
+          const meta = tabMeta.get(tabId) || {};
+          let host = "";
+          try {
+            if (meta.url) host = new URL(meta.url).hostname || "";
+          } catch (_) {}
+
+          tabs.push({
+            tabId,
+            total,
+            rules,
+            url: meta.url || "",
+            host,
+            title: meta.title || ""
+          });
+        }
+
+        // Sort by total desc
+        tabs.sort((a, b) => b.total - a.total);
+
+        sendResponse({ ok: true, grandTotal, tabs });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    })();
     return true;
   }
 
