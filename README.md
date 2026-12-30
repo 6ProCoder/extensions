@@ -34,7 +34,7 @@ Or copy the raw content of the JSON file into a new local file (`lite-mode.json`
 
 | Setting | Value |
 |---------|-------|
-| 🍃 **Current UA** | Opera 9.80 (Android 15, Pixel 9) |
+| 🍃 **Current UA** | Opera 9.80 (Android 10, K) Chrome 159 |
 | ⭐ **Saved Profiles** | 14 curated mobile & ultra-lite UAs |
 | ✅ **Force-Enabled Sites** | `https://www.youtube.com`, `https://m.youtube.com` |
 | 🚫 **Excluded Sites** | `https://www.roblox.com` |
@@ -43,10 +43,14 @@ Or copy the raw content of the JSON file into a new local file (`lite-mode.json`
 | 🎨 **Block Fonts** | ✅ ON |
 | 📄 **Block Stylesheets** | ❎ OFF |
 | 🌐 **Block 3rd-Party Requests** | ❎ OFF |
-| 📡 **Block WebSockets & Beacon** | ✅ ON |
+| 📡 **Block WebSockets & Beacon** | ❎ OFF |
 | 🖼️ **Block Iframes** | ✅ ON |
 | ⚡ **Block XHR / Fetch API** | ❎ OFF |
 | 🚫 **Block JavaScript** | ❎ OFF |
+| 🎯 **Block Analytics & Trackers** | ✅ ON |
+| 🔗 **Strip Tracking URL Params** | ✅ ON |
+| 📞 **Disable WebRTC (Anti-IP Leak)** | ✅ ON |
+| 🎞️ **Kill CSS Animations** | ✅ ON |
 | 💾 **Save-Data** | ✅ ON |
 | 🎛️ **Builder Size** | 8 parts |
 
